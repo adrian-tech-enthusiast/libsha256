@@ -30,13 +30,11 @@
 
 // The published digest of "abc" (FIPS 180-4's example), as the lowercase hex
 // string; the table and the zero-length check share it.
-static const char abc_hex[] =
-  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+static const char abc_hex[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
 // The published digest of 1,000,000 'a' bytes (NIST's vector), as the
 // lowercase hex string.
-static const char long_message_hex[] =
-  "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0";
+static const char long_message_hex[] = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0";
 
 // A known-answer row: the message, its expected digest as the lowercase hex
 // string the module prints, and the case's name.
@@ -50,12 +48,10 @@ struct known_answer {
 // other two are NIST's published vectors. The digests were checked with
 // coreutils' sha256sum and Python's hashlib, which agree.
 static const struct known_answer known_answers[] = {
-  { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "the empty message" },
+  { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "the empty message" },
   { "abc", abc_hex, "the FIPS 180-4 example" },
   { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
-    "the 56-byte NIST vector" },
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector" },
 };
 
 // A boundary-length row: the message is length many 'a' bytes, and the
@@ -83,12 +79,9 @@ static const struct boundary_answer boundary_answers[] = {
 static const size_t chunk_sizes[] = {1, 7, 64, 100};
 
 // The counts of the tables above.
-static const size_t known_answer_count =
-  sizeof(known_answers) / sizeof(known_answers[0]);
-static const size_t boundary_answer_count =
-  sizeof(boundary_answers) / sizeof(boundary_answers[0]);
-static const size_t chunk_size_count =
-  sizeof(chunk_sizes) / sizeof(chunk_sizes[0]);
+static const size_t known_answer_count = sizeof(known_answers) / sizeof(known_answers[0]);
+static const size_t boundary_answer_count = sizeof(boundary_answers) / sizeof(boundary_answers[0]);
+static const size_t chunk_size_count = sizeof(chunk_sizes) / sizeof(chunk_sizes[0]);
 
 // Hash the message with one update call and encode the digest as hex: the
 // whole known-answer path in one call.
@@ -100,8 +93,7 @@ static const size_t chunk_size_count =
 //
 // Return value:
 //   0 when the hash succeeded, otherwise 1.
-static int hash_message_hex(const uint8_t *message, size_t length,
-  char hex[SHA256_HEX_SIZE]) {
+static int hash_message_hex(const uint8_t *message, size_t length, char hex[SHA256_HEX_SIZE]) {
   // The hasher and the digest's bytes.
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
@@ -131,8 +123,7 @@ static int hash_message_hex(const uint8_t *message, size_t length,
 //
 // Return value:
 //   0 when the hash succeeded, otherwise 1.
-static int hash_chunked_hex(const uint8_t *message, size_t length,
-  size_t chunk, char hex[SHA256_HEX_SIZE]) {
+static int hash_chunked_hex(const uint8_t *message, size_t length, size_t chunk, char hex[SHA256_HEX_SIZE]) {
   // The hasher and the digest's bytes.
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
@@ -182,8 +173,7 @@ static int check_known_answers(void) {
     char hex[SHA256_HEX_SIZE];
     int hash_status = hash_message_hex((const uint8_t *) message, length, hex);
     if (hash_status != 0) {
-      printf("FAIL: %s (create, update or final failed)\n",
-        known_answers[i].case_name);
+      printf("FAIL: %s (create, update or final failed)\n", known_answers[i].case_name);
       failures++;
       continue;
     }
@@ -192,8 +182,7 @@ static int check_known_answers(void) {
     if (strcmp(hex, known_answers[i].expected_hex) == 0) {
       printf("PASS: %s\n", known_answers[i].case_name);
     } else {
-      printf("FAIL: %s (expected %s, got %s)\n", known_answers[i].case_name,
-        known_answers[i].expected_hex, hex);
+      printf("FAIL: %s (expected %s, got %s)\n", known_answers[i].case_name, known_answers[i].expected_hex, hex);
       failures++;
     }
   }
@@ -226,8 +215,7 @@ static int check_boundary_lengths(void) {
     char hex[SHA256_HEX_SIZE];
     int hash_status = hash_message_hex(message, length, hex);
     if (hash_status != 0) {
-      printf("FAIL: the %zu-byte message (create, update or final failed)\n",
-        length);
+      printf("FAIL: the %zu-byte message (create, update or final failed)\n", length);
       failures++;
       continue;
     }
@@ -235,8 +223,7 @@ static int check_boundary_lengths(void) {
     if (strcmp(hex, boundary_answers[i].expected_hex) == 0) {
       printf("PASS: the %zu-byte message\n", length);
     } else {
-      printf("FAIL: the %zu-byte message (expected %s, got %s)\n", length,
-        boundary_answers[i].expected_hex, hex);
+      printf("FAIL: the %zu-byte message (expected %s, got %s)\n", length, boundary_answers[i].expected_hex, hex);
       failures++;
     }
   }
@@ -305,8 +292,7 @@ static int check_chunked_update(void) {
 
   // The reference digest: the whole message in one update.
   char reference_hex[SHA256_HEX_SIZE];
-  int reference_status =
-    hash_message_hex(message, CHUNK_MESSAGE_SIZE, reference_hex);
+  int reference_status = hash_message_hex(message, CHUNK_MESSAGE_SIZE, reference_hex);
   if (reference_status != 0) {
     printf("FAIL: the chunked update (create, update or final failed)\n");
     return 1;
@@ -319,15 +305,13 @@ static int check_chunked_update(void) {
     char hex[SHA256_HEX_SIZE];
     int hash_status = hash_chunked_hex(message, CHUNK_MESSAGE_SIZE, chunk, hex);
     if (hash_status != 0) {
-      printf("FAIL: the %zu-byte chunks (create, update or final failed)\n",
-        chunk);
+      printf("FAIL: the %zu-byte chunks (create, update or final failed)\n", chunk);
       failures++;
       continue;
     }
 
     if (strcmp(hex, reference_hex) == 0) {
-      printf("PASS: the %zu-byte chunks match the whole-message digest\n",
-        chunk);
+      printf("PASS: the %zu-byte chunks match the whole-message digest\n", chunk);
     } else {
       printf("FAIL: the %zu-byte chunks gave a different digest\n", chunk);
       failures++;
@@ -357,8 +341,7 @@ static int check_long_message(void) {
 
   // The digest, fed in chunks: it must match the published vector.
   char hex[SHA256_HEX_SIZE];
-  int hash_status =
-    hash_chunked_hex(message, LONG_MESSAGE_LENGTH, LONG_CHUNK_SIZE, hex);
+  int hash_status = hash_chunked_hex(message, LONG_MESSAGE_LENGTH, LONG_CHUNK_SIZE, hex);
   free(message);
   if (hash_status != 0) {
     printf("FAIL: the long message (create, update or final failed)\n");
@@ -369,8 +352,7 @@ static int check_long_message(void) {
     printf("PASS: the 1,000,000-'a' message\n");
     return 0;
   }
-  printf("FAIL: the 1,000,000-'a' message (expected %s, got %s)\n",
-    long_message_hex, hex);
+  printf("FAIL: the 1,000,000-'a' message (expected %s, got %s)\n", long_message_hex, hex);
   return 1;
 }
 
@@ -401,8 +383,7 @@ static int check_final_resets(void) {
   // Free the hasher: the checks below read only the digests.
   sha256_destroy(ctx);
 
-  if ((first_update != 0) || (first_final != 0) ||
-    (second_update != 0) || (second_final != 0)) {
+  if ((first_update != 0) || (first_final != 0) || (second_update != 0) || (second_final != 0)) {
     printf("FAIL: the reset (an update or final failed)\n");
     return 1;
   }
@@ -448,8 +429,7 @@ static int check_null(void) {
   sha256_to_hex(NULL, hex);
   sha256_to_hex(digest, NULL);
 
-  if ((null_context_update == 1) && (null_data_update == 1) &&
-    (null_context_final == 1) && (null_digest_final == 1)) {
+  if ((null_context_update == 1) && (null_data_update == 1) && (null_context_final == 1) && (null_digest_final == 1)) {
     printf("PASS: the NULL context, data and digest give an error\n");
   } else {
     printf("FAIL: a NULL case did not give an error\n");
