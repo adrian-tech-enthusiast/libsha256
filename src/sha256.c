@@ -137,8 +137,7 @@ static void init_state(struct sha256 *ctx) {
 // Arguments:
 //   block - the 64 bytes of the block.
 //   schedule - where the 64 words are written.
-static void fill_message_schedule(const uint8_t block[SHA256_BLOCK_SIZE],
-  uint32_t schedule[SHA256_ROUND_COUNT]) {
+static void fill_message_schedule(const uint8_t block[SHA256_BLOCK_SIZE], uint32_t schedule[SHA256_ROUND_COUNT]) {
   // The first sixteen words: the block's bytes read big-endian (FIPS 180-4,
   // 6.2.2, step 1).
   for (size_t t = 0; t < SHA256_WORD_COUNT; t++) {
@@ -358,8 +357,7 @@ int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE]) {
 }
 
 /** {@inheritdoc} */
-void sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE],
-  char hex[SHA256_HEX_SIZE]) {
+void sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex[SHA256_HEX_SIZE]) {
   // A NULL digest has nothing to encode, and a NULL string has nowhere to
   // write it.
   if ((digest == NULL) || (hex == NULL)) {
