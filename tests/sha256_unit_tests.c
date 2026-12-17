@@ -50,8 +50,7 @@ struct known_answer {
 static const struct known_answer known_answers[] = {
   { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "the empty message" },
   { "abc", abc_hex, "the FIPS 180-4 example" },
-  { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector" },
+  { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector" },
 };
 
 // A boundary-length row: the message is length many 'a' bytes, and the
