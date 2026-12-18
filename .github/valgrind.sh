@@ -40,7 +40,7 @@ clean_directory "$BASE_BUILD_PATH";
 files_to_compile=$(get_files_to_compile "$CODE_SEARCH_PATHS");
 
 # Compile the test app for the portable target, without the sanitizers.
-gcc -O3 -march="$TARGET" -ffp-contract=off -g -fpic -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS -o "$BASE_BUILD_PATH/$BASE_NAME.app" $files_to_compile;
+gcc -O3 -march="$TARGET" -ffp-contract=off -g -fpic -Wall -Werror -pedantic-errors -std=c11 $FAMILY_WARNING_FLAGS -o "$BASE_BUILD_PATH/$BASE_NAME.app" $files_to_compile;
 if [ $? -ne 0 ]; then
   echo "Compile Failed!";
   exit 1;
