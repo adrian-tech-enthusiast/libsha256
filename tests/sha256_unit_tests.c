@@ -50,8 +50,7 @@ struct known_answer {
 static const struct known_answer known_answers[] = {
   { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "the empty message" },
   { "abc", abc_hex, "the FIPS 180-4 example" },
-  { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector" },
+  { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector" },
 };
 
 // A boundary-length row: the message is length many 'a' bytes, and the
@@ -356,6 +355,24 @@ static int check_long_message(void) {
   return 1;
 }
 
+// Whether an update or a final failed, across the reset check's two rounds:
+// the four statuses, one per step.
+//
+// Arguments:
+//   first_update - the status of the first round's update.
+//   first_final - the status of the first round's final.
+//   second_update - the status of the second round's update.
+//   second_final - the status of the second round's final.
+//
+// Return value:
+//   1 when any status is non-zero, otherwise 0.
+static int update_or_final_failed(int first_update, int first_final, int second_update, int second_final) {
+  if ((first_update != 0) || (first_final != 0) || (second_update != 0) || (second_final != 0)) {
+    return 1;
+  }
+  return 0;
+}
+
 // Check the reset: after sha256_final the context is back in its initial
 // state, so the same hasher gives the same digest for the same message
 // twice, without being created again.
@@ -383,7 +400,7 @@ static int check_final_resets(void) {
   // Free the hasher: the checks below read only the digests.
   sha256_destroy(ctx);
 
-  if ((first_update != 0) || (first_final != 0) || (second_update != 0) || (second_final != 0)) {
+  if (update_or_final_failed(first_update, first_final, second_update, second_final)) {
     printf("FAIL: the reset (an update or final failed)\n");
     return 1;
   }
@@ -395,6 +412,24 @@ static int check_final_resets(void) {
   }
   printf("FAIL: the reset gave different digests\n");
   return 1;
+}
+
+// Whether the NULL cases all gave an error: the four statuses of the calls
+// on a NULL context, NULL data and a NULL digest.
+//
+// Arguments:
+//   null_context_update - the status of the update on a NULL context.
+//   null_data_update - the status of the update with NULL data and bytes.
+//   null_context_final - the status of the final on a NULL context.
+//   null_digest_final - the status of the final with a NULL digest.
+//
+// Return value:
+//   1 when every status is 1, otherwise 0.
+static int null_cases_gave_an_error(int null_context_update, int null_data_update, int null_context_final, int null_digest_final) {
+  if ((null_context_update == 1) && (null_data_update == 1) && (null_context_final == 1) && (null_digest_final == 1)) {
+    return 1;
+  }
+  return 0;
 }
 
 // Check the NULL and degenerate cases: update and final report the error on
@@ -429,7 +464,7 @@ static int check_null(void) {
   sha256_to_hex(NULL, hex);
   sha256_to_hex(digest, NULL);
 
-  if ((null_context_update == 1) && (null_data_update == 1) && (null_context_final == 1) && (null_digest_final == 1)) {
+  if (null_cases_gave_an_error(null_context_update, null_data_update, null_context_final, null_digest_final)) {
     printf("PASS: the NULL context, data and digest give an error\n");
   } else {
     printf("FAIL: a NULL case did not give an error\n");
