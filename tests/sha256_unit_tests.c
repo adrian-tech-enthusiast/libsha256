@@ -82,16 +82,20 @@ static const size_t known_answer_count = sizeof(known_answers) / sizeof(known_an
 static const size_t boundary_answer_count = sizeof(boundary_answers) / sizeof(boundary_answers[0]);
 static const size_t chunk_size_count = sizeof(chunk_sizes) / sizeof(chunk_sizes[0]);
 
-// Hash the message with one update call and encode the digest as hex: the
-// whole known-answer path in one call.
-//
-// Arguments:
-//   message - the message's bytes.
-//   length - the number of bytes.
-//   hex - where the SHA256_HEX_SIZE-byte hex string is written.
-//
-// Return value:
-//   0 when the hash succeeded, otherwise 1.
+/**
+ * Hash the message with one update call and encode the digest as hex: the
+ * whole known-answer path in one call.
+ *
+ * @param const uint8_t *message
+ *   The message's bytes.
+ * @param size_t length
+ *   The number of bytes.
+ * @param char hex[SHA256_HEX_SIZE]
+ *   Where the SHA256_HEX_SIZE-byte hex string is written.
+ *
+ * @return int
+ *   0 when the hash succeeded, otherwise 1.
+ */
 static int hash_message_hex(const uint8_t *message, size_t length, char hex[SHA256_HEX_SIZE]) {
   // The hasher and the digest's bytes.
   struct sha256 *ctx = sha256_create();
@@ -111,17 +115,22 @@ static int hash_message_hex(const uint8_t *message, size_t length, char hex[SHA2
   return 0;
 }
 
-// Hash the message chunk by chunk and encode the digest as hex: the path a
-// file read takes, where the chunks are the read sizes.
-//
-// Arguments:
-//   message - the message's bytes.
-//   length - the number of bytes.
-//   chunk - the largest number of bytes one update takes.
-//   hex - where the SHA256_HEX_SIZE-byte hex string is written.
-//
-// Return value:
-//   0 when the hash succeeded, otherwise 1.
+/**
+ * Hash the message chunk by chunk and encode the digest as hex: the path a
+ * file read takes, where the chunks are the read sizes.
+ *
+ * @param const uint8_t *message
+ *   The message's bytes.
+ * @param size_t length
+ *   The number of bytes.
+ * @param size_t chunk
+ *   The largest number of bytes one update takes.
+ * @param char hex[SHA256_HEX_SIZE]
+ *   Where the SHA256_HEX_SIZE-byte hex string is written.
+ *
+ * @return int
+ *   0 when the hash succeeded, otherwise 1.
+ */
 static int hash_chunked_hex(const uint8_t *message, size_t length, size_t chunk, char hex[SHA256_HEX_SIZE]) {
   // The hasher and the digest's bytes.
   struct sha256 *ctx = sha256_create();
@@ -154,14 +163,15 @@ static int hash_chunked_hex(const uint8_t *message, size_t length, size_t chunk,
   return 0;
 }
 
-// Check the known answers: each message's digest must match its published
-// hex string exactly.
-//
-// Outputs:
-//   One PASS or FAIL line per row.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Check the known answers: each message's digest must match its published
+ * hex string exactly.
+ *
+ * Prints one PASS or FAIL line per row.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < known_answer_count; i++) {
@@ -170,7 +180,7 @@ static int check_known_answers(void) {
 
     // The digest as hex, through the whole path.
     char hex[SHA256_HEX_SIZE];
-    int hash_status = hash_message_hex((const uint8_t *) message, length, hex);
+    int hash_status = hash_message_hex((const uint8_t *)message, length, hex);
     if (hash_status != 0) {
       printf("FAIL: %s (create, update or final failed)\n", known_answers[i].case_name);
       failures++;
@@ -188,14 +198,15 @@ static int check_known_answers(void) {
   return failures;
 }
 
-// Check the boundary lengths: 'a' repeated length times, around the
-// padding's edges (55, 56) and the block's edges (63, 64, 65).
-//
-// Outputs:
-//   One PASS or FAIL line per row.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Check the boundary lengths: 'a' repeated length times, around the
+ * padding's edges (55, 56) and the block's edges (63, 64, 65).
+ *
+ * Prints one PASS or FAIL line per row.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_boundary_lengths(void) {
   int failures = 0;
 
@@ -229,14 +240,15 @@ static int check_boundary_lengths(void) {
   return failures;
 }
 
-// Check the create: every field starts at its initial value (FIPS 180-4,
-// 5.3.1), so nothing reads uninitialized memory.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the create: every field starts at its initial value (FIPS 180-4,
+ * 5.3.1), so nothing reads uninitialized memory.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_initial_state(void) {
   // The eight initial hash values (FIPS 180-4, 5.3.1), restated here as the
   // test's own reference.
@@ -271,15 +283,16 @@ static int check_initial_state(void) {
   return 1;
 }
 
-// Check the chunked path: the same message fed in chunks of several sizes
-// gives the same digest as the whole message in one call, as the docs
-// promise.
-//
-// Outputs:
-//   One PASS or FAIL line per chunk size.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Check the chunked path: the same message fed in chunks of several sizes
+ * gives the same digest as the whole message in one call, as the docs
+ * promise.
+ *
+ * Prints one PASS or FAIL line per chunk size.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_chunked_update(void) {
   int failures = 0;
 
@@ -319,14 +332,15 @@ static int check_chunked_update(void) {
   return failures;
 }
 
-// Check the 1,000,000-'a' vector, fed in 4096-byte chunks: the classic NIST
-// test, through the path a big file takes.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the 1,000,000-'a' vector, fed in 4096-byte chunks: the classic NIST
+ * test, through the path a big file takes.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_long_message(void) {
   // The message: LONG_MESSAGE_LENGTH 'a' bytes.
   uint8_t *message = malloc(LONG_MESSAGE_LENGTH);
@@ -355,17 +369,22 @@ static int check_long_message(void) {
   return 1;
 }
 
-// Whether an update or a final failed, across the reset check's two rounds:
-// the four statuses, one per step.
-//
-// Arguments:
-//   first_update - the status of the first round's update.
-//   first_final - the status of the first round's final.
-//   second_update - the status of the second round's update.
-//   second_final - the status of the second round's final.
-//
-// Return value:
-//   1 when any status is non-zero, otherwise 0.
+/**
+ * Whether an update or a final failed, across the reset check's two rounds:
+ * the four statuses, one per step.
+ *
+ * @param int first_update
+ *   The status of the first round's update.
+ * @param int first_final
+ *   The status of the first round's final.
+ * @param int second_update
+ *   The status of the second round's update.
+ * @param int second_final
+ *   The status of the second round's final.
+ *
+ * @return int
+ *   1 when any status is non-zero, otherwise 0.
+ */
 static int update_or_final_failed(int first_update, int first_final, int second_update, int second_final) {
   if ((first_update != 0) || (first_final != 0) || (second_update != 0) || (second_final != 0)) {
     return 1;
@@ -373,15 +392,16 @@ static int update_or_final_failed(int first_update, int first_final, int second_
   return 0;
 }
 
-// Check the reset: after sha256_final the context is back in its initial
-// state, so the same hasher gives the same digest for the same message
-// twice, without being created again.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the reset: after sha256_final the context is back in its initial
+ * state, so the same hasher gives the same digest for the same message
+ * twice, without being created again.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_final_resets(void) {
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
@@ -414,17 +434,22 @@ static int check_final_resets(void) {
   return 1;
 }
 
-// Whether the NULL cases all gave an error: the four statuses of the calls
-// on a NULL context, NULL data and a NULL digest.
-//
-// Arguments:
-//   null_context_update - the status of the update on a NULL context.
-//   null_data_update - the status of the update with NULL data and bytes.
-//   null_context_final - the status of the final on a NULL context.
-//   null_digest_final - the status of the final with a NULL digest.
-//
-// Return value:
-//   1 when every status is 1, otherwise 0.
+/**
+ * Whether the NULL cases all gave an error: the four statuses of the calls
+ * on a NULL context, NULL data and a NULL digest.
+ *
+ * @param int null_context_update
+ *   The status of the update on a NULL context.
+ * @param int null_data_update
+ *   The status of the update with NULL data and bytes.
+ * @param int null_context_final
+ *   The status of the final on a NULL context.
+ * @param int null_digest_final
+ *   The status of the final with a NULL digest.
+ *
+ * @return int
+ *   1 when every status is 1, otherwise 0.
+ */
 static int null_cases_gave_an_error(int null_context_update, int null_data_update, int null_context_final, int null_digest_final) {
   if ((null_context_update == 1) && (null_data_update == 1) && (null_context_final == 1) && (null_digest_final == 1)) {
     return 1;
@@ -432,15 +457,16 @@ static int null_cases_gave_an_error(int null_context_update, int null_data_updat
   return 0;
 }
 
-// Check the NULL and degenerate cases: update and final report the error on
-// a NULL context, NULL data with bytes or a NULL digest; destroy and to_hex
-// do nothing on NULL; and a zero-length update succeeds and changes nothing.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every check passed, otherwise 1.
+/**
+ * Check the NULL and degenerate cases: update and final report the error on
+ * a NULL context, NULL data with bytes or a NULL digest; destroy and to_hex
+ * do nothing on NULL; and a zero-length update succeeds and changes nothing.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
 static int check_null(void) {
   int failures = 0;
 
