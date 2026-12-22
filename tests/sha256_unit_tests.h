@@ -14,4 +14,4 @@
  */
 int run_sha256_unit_tests(void);
 
-#endif /* SHA256_UNIT_TESTS_H */
+#endif // SHA256_UNIT_TESTS_H

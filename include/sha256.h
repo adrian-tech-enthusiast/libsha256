@@ -39,23 +39,31 @@ struct sha256 {
   /**
    * The chaining state: eight 32-bit words, the standard's H registers;
    * they leave the hasher big-endian, as the digest is defined.
+   *
+   * @var uint32_t state[SHA256_STATE_WORDS].
    */
   uint32_t state[SHA256_STATE_WORDS];
 
   /**
    * The bytes of the block being built, not yet processed; always fewer
    * than SHA256_BLOCK_SIZE of them.
+   *
+   * @var uint8_t block[SHA256_BLOCK_SIZE].
    */
   uint8_t block[SHA256_BLOCK_SIZE];
 
   /**
    * The number of bytes held in block.
+   *
+   * @var size_t block_length.
    */
   size_t block_length;
 
   /**
    * The total number of bytes fed to the hasher so far; the padding
    * appends this, in bits, as a 64-bit big-endian integer.
+   *
+   * @var uint64_t total_length.
    */
   uint64_t total_length;
 };
@@ -130,4 +138,4 @@ int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE]);
  */
 void sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex[SHA256_HEX_SIZE]);
 
-#endif /* SHA256_H */
+#endif // SHA256_H

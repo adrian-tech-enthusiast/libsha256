@@ -61,17 +61,20 @@ static const uint32_t round_constants[SHA256_ROUND_COUNT] = {
 // and of the other standard tools.
 static const char hex_digits[] = "0123456789abcdef";
 
-// Rotate value right by bit_count bits, as FIPS 180-4, 4.1.2 defines the
-// rotations.
-//
-// Formula: rotr(x, k) = (x >> k) | (x << (32 - k)).
-//
-// Arguments:
-//   value - the value to rotate.
-//   bit_count - the rotation width, in bits.
-//
-// Return value:
-//   The rotated value.
+/**
+ * Rotate value right by bit_count bits, as FIPS 180-4, 4.1.2 defines the
+ * rotations.
+ *
+ * Formula: rotr(x, k) = (x >> k) | (x << (32 - k)).
+ *
+ * @param uint32_t value
+ *   The value to rotate.
+ * @param unsigned bit_count
+ *   The rotation width, in bits.
+ *
+ * @return uint32_t
+ *   The rotated value.
+ */
 static uint32_t rotate_right(uint32_t value, unsigned bit_count) {
   // The two shifted halves, then their union.
   uint32_t shifted_down = value >> bit_count;
@@ -80,31 +83,36 @@ static uint32_t rotate_right(uint32_t value, unsigned bit_count) {
   return rotated;
 }
 
-// Read a 32-bit word from four bytes, big-endian: the first byte is the most
-// significant (FIPS 180-4 reads the message and the length field
-// big-endian).
-//
-// Arguments:
-//   bytes - the four bytes to read.
-//
-// Return value:
-//   The word.
+/**
+ * Read a 32-bit word from four bytes, big-endian: the first byte is the most
+ * significant (FIPS 180-4 reads the message and the length field
+ * big-endian).
+ *
+ * @param const uint8_t *bytes
+ *   The four bytes to read.
+ *
+ * @return uint32_t
+ *   The word.
+ */
 static uint32_t read_big_endian_u32(const uint8_t *bytes) {
   // The four bytes, each in its place.
-  uint32_t most_significant = ((uint32_t) bytes[0]) << 24;
-  uint32_t second = ((uint32_t) bytes[1]) << 16;
-  uint32_t third = ((uint32_t) bytes[2]) << 8;
-  uint32_t least_significant = ((uint32_t) bytes[3]);
+  uint32_t most_significant = ((uint32_t)bytes[0]) << 24;
+  uint32_t second = ((uint32_t)bytes[1]) << 16;
+  uint32_t third = ((uint32_t)bytes[2]) << 8;
+  uint32_t least_significant = ((uint32_t)bytes[3]);
   uint32_t word = most_significant | second | third | least_significant;
   return word;
 }
 
-// Write a 32-bit word into four bytes, big-endian: the most significant byte
-// first (FIPS 180-4 writes the digest and the length field big-endian).
-//
-// Arguments:
-//   bytes - where the four bytes are written.
-//   value - the word to write.
+/**
+ * Write a 32-bit word into four bytes, big-endian: the most significant byte
+ * first (FIPS 180-4 writes the digest and the length field big-endian).
+ *
+ * @param uint8_t *bytes
+ *   Where the four bytes are written.
+ * @param uint32_t value
+ *   The word to write.
+ */
 static void write_big_endian_u32(uint8_t *bytes, uint32_t value) {
   // Each byte is eight bits of the word, shifted down, most significant
   // first.
@@ -114,13 +122,15 @@ static void write_big_endian_u32(uint8_t *bytes, uint32_t value) {
   bytes[3] = (uint8_t)(value & UINT32_C(0xFF));
 }
 
-// Fill the context with the initial state (FIPS 180-4, 5.3.1): the eight
-// hash values, an empty block and no bytes yet. sha256_create calls it, and
-// sha256_final calls it after the digest, so one hasher serves many
-// messages.
-//
-// Arguments:
-//   ctx - the context to fill; the callers have checked it is not NULL.
+/**
+ * Fill the context with the initial state (FIPS 180-4, 5.3.1): the eight
+ * hash values, an empty block and no bytes yet. sha256_create calls it, and
+ * sha256_final calls it after the digest, so one hasher serves many
+ * messages.
+ *
+ * @param struct sha256 *ctx
+ *   The context to fill; the callers have checked it is not NULL.
+ */
 static void init_state(struct sha256 *ctx) {
   // The eight state words.
   for (size_t i = 0; i < SHA256_STATE_WORDS; i++) {
@@ -132,11 +142,14 @@ static void init_state(struct sha256 *ctx) {
   ctx->total_length = 0;
 }
 
-// The message schedule W of FIPS 180-4, 6.2.2, step 1: the block's 64 words.
-//
-// Arguments:
-//   block - the 64 bytes of the block.
-//   schedule - where the 64 words are written.
+/**
+ * The message schedule W of FIPS 180-4, 6.2.2, step 1: the block's 64 words.
+ *
+ * @param const uint8_t block[SHA256_BLOCK_SIZE]
+ *   The 64 bytes of the block.
+ * @param uint32_t schedule[SHA256_ROUND_COUNT]
+ *   Where the 64 words are written.
+ */
 static void fill_message_schedule(const uint8_t block[SHA256_BLOCK_SIZE], uint32_t schedule[SHA256_ROUND_COUNT]) {
   // The first sixteen words: the block's bytes read big-endian (FIPS 180-4,
   // 6.2.2, step 1).
@@ -161,11 +174,14 @@ static void fill_message_schedule(const uint8_t block[SHA256_BLOCK_SIZE], uint32
   }
 }
 
-// One block of the message: the compression function of FIPS 180-4, 6.2.2.
-//
-// Arguments:
-//   ctx - the context whose state the block updates.
-//   block - the 64 bytes of the block.
+/**
+ * One block of the message: the compression function of FIPS 180-4, 6.2.2.
+ *
+ * @param struct sha256 *ctx
+ *   The context whose state the block updates.
+ * @param const uint8_t block[SHA256_BLOCK_SIZE]
+ *   The 64 bytes of the block.
+ */
 static void process_block(struct sha256 *ctx, const uint8_t block[SHA256_BLOCK_SIZE]) {
   // The message schedule (FIPS 180-4, 6.2.2, step 1). fill_message_schedule
   // fills it in order and reads no word before writing it, but the array
