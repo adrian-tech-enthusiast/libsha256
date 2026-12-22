@@ -19,16 +19,24 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/** The digest size in bytes: 256 bits (FIPS 180-4). */
+/**
+ * The digest size in bytes: 256 bits (FIPS 180-4).
+ */
 #define SHA256_DIGEST_SIZE 32
 
-/** The block size in bytes: 512 bits (FIPS 180-4). */
+/**
+ * The block size in bytes: 512 bits (FIPS 180-4).
+ */
 #define SHA256_BLOCK_SIZE 64
 
-/** The number of state words: eight 32-bit words, 256 bits (FIPS 180-4). */
+/**
+ * The number of state words: eight 32-bit words, 256 bits (FIPS 180-4).
+ */
 #define SHA256_STATE_WORDS 8
 
-/** The hex string size in bytes: 64 hex characters plus the '\0'. */
+/**
+ * The hex string size in bytes: 64 hex characters plus the '\0'.
+ */
 #define SHA256_HEX_SIZE 65
 
 /**
