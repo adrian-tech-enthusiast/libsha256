@@ -15,23 +15,29 @@
 #include <string.h>
 #include "../include/sha256.h"
 
-// The number of schedule words per block and the number of rounds: the
-// standard's W[0..63], one word per round (FIPS 180-4, 6.2.2).
+/**
+ * The number of schedule words per block and the number of rounds: the
+ * standard's W[0..63], one word per round (FIPS 180-4, 6.2.2).
+ */
 #define SHA256_WORD_COUNT 16
 #define SHA256_ROUND_COUNT 64
 
-// The eight initial hash values (FIPS 180-4, 5.3.1): the first 32 bits of
-// the fractional parts of the square roots of the first eight primes
-// (2, 3, 5, 7, 11, 13, 17, 19).
+/**
+ * The eight initial hash values (FIPS 180-4, 5.3.1): the first 32 bits of
+ * the fractional parts of the square roots of the first eight primes
+ * (2, 3, 5, 7, 11, 13, 17, 19).
+ */
 static const uint32_t initial_hash_values[SHA256_STATE_WORDS] = {
   UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372),
   UINT32_C(0xa54ff53a), UINT32_C(0x510e527f), UINT32_C(0x9b05688c),
   UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19),
 };
 
-// The sixty-four round constants (FIPS 180-4, 4.2.3): the first 32 bits of
-// the fractional parts of the cube roots of the first sixty-four primes
-// (2, 3, 5, ..., 311).
+/**
+ * The sixty-four round constants (FIPS 180-4, 4.2.3): the first 32 bits of
+ * the fractional parts of the cube roots of the first sixty-four primes
+ * (2, 3, 5, ..., 311).
+ */
 static const uint32_t round_constants[SHA256_ROUND_COUNT] = {
   UINT32_C(0x428a2f98), UINT32_C(0x71374491), UINT32_C(0xb5c0fbcf),
   UINT32_C(0xe9b5dba5), UINT32_C(0x3956c25b), UINT32_C(0x59f111f1),
@@ -57,8 +63,10 @@ static const uint32_t round_constants[SHA256_ROUND_COUNT] = {
   UINT32_C(0xc67178f2),
 };
 
-// The lowercase hex digits, for sha256_to_hex: the convention of sha256sum
-// and of the other standard tools.
+/**
+ * The lowercase hex digits, for sha256_to_hex: the convention of sha256sum
+ * and of the other standard tools.
+ */
 static const char hex_digits[] = "0123456789abcdef";
 
 /**

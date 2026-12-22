@@ -15,69 +15,117 @@
 #include "../include/sha256.h"
 #include "sha256_unit_tests.h"
 
-// The size of the boundary check's message buffer: one past a full block,
-// the longest boundary length in the table below.
+/**
+ * The size of the boundary check's message buffer: one past a full block,
+ * the longest boundary length in the table below.
+ */
 #define TEST_MESSAGE_SIZE (SHA256_BLOCK_SIZE + 1)
 
-// The chunked-equivalence message: 200 bytes, so the chunk sizes below
-// (including 100) split it more than once.
+/**
+ * The chunked-equivalence message: 200 bytes, so the chunk sizes below
+ * (including 100) split it more than once.
+ */
 #define CHUNK_MESSAGE_SIZE 200
 
-// The 1,000,000-'a' vector: the classic NIST test, and the path a big file
-// takes through the hasher.
+/**
+ * The 1,000,000-'a' vector: the classic NIST test, and the path a big file
+ * takes through the hasher.
+ */
 #define LONG_MESSAGE_LENGTH 1000000
 #define LONG_CHUNK_SIZE 4096
 
-// The published digest of "abc" (FIPS 180-4's example), as the lowercase hex
-// string; the table and the zero-length check share it.
+/**
+ * The published digest of "abc" (FIPS 180-4's example), as the lowercase hex
+ * string; the table and the zero-length check share it.
+ */
 static const char abc_hex[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-// The published digest of 1,000,000 'a' bytes (NIST's vector), as the
-// lowercase hex string.
+/**
+ * The published digest of 1,000,000 'a' bytes (NIST's vector), as the
+ * lowercase hex string.
+ */
 static const char long_message_hex[] = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0";
 
-// A known-answer row: the message, its expected digest as the lowercase hex
-// string the module prints, and the case's name.
+/**
+ * A known-answer row: the message, its expected digest as the lowercase hex
+ * string the module prints, and the case's name.
+ */
 struct known_answer {
+  /**
+   * The text to hash.
+   *
+   * @var const char *message.
+   */
   const char *message;
+
+  /**
+   * Its digest, as 64 lowercase hexadecimal digits.
+   *
+   * @var const char *expected_hex.
+   */
   const char *expected_hex;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The known answers, with their sources: "abc" is FIPS 180-4's example, the
-// other two are NIST's published vectors. The digests were checked with
-// coreutils' sha256sum and Python's hashlib, which agree.
+/**
+ * The known answers, with their sources: "abc" is FIPS 180-4's example, the
+ * other two are NIST's published vectors. The digests were checked with
+ * coreutils' sha256sum and Python's hashlib, which agree.
+ */
 static const struct known_answer known_answers[] = {
-  { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "the empty message" },
-  { "abc", abc_hex, "the FIPS 180-4 example" },
-  { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector" },
+  {"", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "the empty message"},
+  {"abc", abc_hex, "the FIPS 180-4 example"},
+  {"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector"},
 };
 
-// A boundary-length row: the message is length many 'a' bytes, and the
-// expected digest is the lowercase hex string both sha256sum and hashlib
-// print. The lengths are the edges the padding and the block turn on: 55 is
-// the last length whose padding fits in one block, 56 is the padding's edge,
-// 63, 64 (exactly one full block) and 65 (one past full) are the block's
-// edges, and 1 is the one-byte message.
+/**
+ * A boundary-length row: the message is length many 'a' bytes, and the
+ * expected digest is the lowercase hex string both sha256sum and hashlib
+ * print. The lengths are the edges the padding and the block turn on: 55 is
+ * the last length whose padding fits in one block, 56 is the padding's edge,
+ * 63, 64 (exactly one full block) and 65 (one past full) are the block's
+ * edges, and 1 is the one-byte message.
+ */
 struct boundary_answer {
+  /**
+   * The number of 'a' bytes in the message.
+   *
+   * @var size_t length.
+   */
   size_t length;
+
+  /**
+   * Its digest, as 64 lowercase hexadecimal digits.
+   *
+   * @var const char *expected_hex.
+   */
   const char *expected_hex;
 };
 
 static const struct boundary_answer boundary_answers[] = {
-  { 1, "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb" },
-  { 55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318" },
-  { 56, "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a" },
-  { 63, "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34" },
-  { 64, "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb" },
-  { 65, "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0" },
+  {1, "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
+  {55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"},
+  {56, "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"},
+  {63, "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34"},
+  {64, "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"},
+  {65, "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0"},
 };
 
-// The chunk sizes the equivalence check feeds: one byte, seven, a full
-// block, and more than a block.
+/**
+ * The chunk sizes the equivalence check feeds: one byte, seven, a full
+ * block, and more than a block.
+ */
 static const size_t chunk_sizes[] = {1, 7, 64, 100};
 
-// The counts of the tables above.
+/**
+ * The counts of the tables above.
+ */
 static const size_t known_answer_count = sizeof(known_answers) / sizeof(known_answers[0]);
 static const size_t boundary_answer_count = sizeof(boundary_answers) / sizeof(boundary_answers[0]);
 static const size_t chunk_size_count = sizeof(chunk_sizes) / sizeof(chunk_sizes[0]);
