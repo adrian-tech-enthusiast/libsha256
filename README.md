@@ -16,8 +16,21 @@ together one by one, so the result is the same on every machine.
 - **Reusable:** `sha256_final()` writes the digest and resets the hasher, so one hasher serves many
   messages.
 - **Text output:** `sha256_to_hex()` writes a digest as 64 characters, as `sha256sum` prints it.
-- **Tested with the standard's examples:** `abc`, the empty message, the 56-byte message, a million
-  times `a`, and the lengths around the edges of a block.
+- **Tested with NIST's examples:** `abc` and a message of 56 bytes, and also the empty message, a
+  million times `a`, and the lengths around the edges of a block.
+
+## Standards and papers
+
+| Source | What the library takes from it | Where |
+|---|---|---|
+| [FIPS 180-4, Secure Hash Standard](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf) (NIST, 2015), sections 4.1.2 and 4.2.2 | the six functions and the 64 constants of SHA-256 | each block of 64 bytes |
+| the same, section 5.1.1 | the padding, with the length of the message at its end | `sha256_final()` |
+| the same, section 5.3.3 | the first state | `sha256_create()` |
+| the same, section 6.2.2 | the computation, in the order of its four steps | `sha256_update()`, `sha256_final()` |
+| [NIST's example values for SHA-256](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf) | the digests of `abc` and of a message of 56 bytes, step by step | the tests |
+
+The library has SHA-256 alone, and none of the standard's other six algorithms. It takes whole bytes,
+and the standard also allows a message that ends in the middle of one.
 
 ## Requirements
 
@@ -63,7 +76,7 @@ To put the library into your program instead, link `libsha256.a` from the same r
 #include <string.h>
 
 int main(void) {
-  // The message: FIPS 180-4's example.
+  // The message: NIST's first example.
   const char *message = "abc";
 
   // Create the hasher, feed it the message and take its digest.
@@ -81,7 +94,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
 
-  // The hex string: FIPS 180-4's published digest of "abc".
+  // The hex string: the digest that NIST publishes for "abc".
   char hex[SHA256_HEX_SIZE];
   sha256_to_hex(digest, hex);
   printf("%s\n", hex);
@@ -90,7 +103,7 @@ int main(void) {
 }
 ```
 
-It prints the digest that the standard gives for `abc`:
+It prints the digest that NIST gives for `abc`:
 
 ```text
 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad

@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <test.h>
 #include "../include/sha256.h"
 #include "allocation_unit_tests.h"
 
@@ -26,12 +27,7 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
   allocator_counter_fail_once(counter, 1);
   hasher = sha256_create();
   allocator_counter_fail_none(counter);
-  if (hasher == NULL) {
-    printf("PASS: sha256_create() gives NULL without memory\n");
-  } else {
-    printf("FAIL: sha256_create() gave a hasher without memory\n");
-    failures++;
-  }
+  failures += unit_test_report("sha256_create()", hasher == NULL, "it gives NULL without memory");
   sha256_destroy(hasher);
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

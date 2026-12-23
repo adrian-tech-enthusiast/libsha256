@@ -5,7 +5,7 @@
  * The message schedule, the rounds, the padding and the length field are
  * FIPS 180-4's, in the standard's order and names, quoted in the comments.
  * The words are assembled byte by byte, big-endian, so the result does not
- * depend on the host's endianness. Tested with the standard's examples and
+ * depend on the host's endianness. Tested with NIST's examples and
  * the boundary lengths around the 64-byte block
  * (tests/sha256_unit_tests.c).
  */
@@ -31,7 +31,7 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 b
 #define SHA256_ROUND_COUNT 64
 
 /**
- * The eight initial hash values (FIPS 180-4, 5.3.1): the first 32 bits of
+ * The eight initial hash values (FIPS 180-4, 5.3.3): the first 32 bits of
  * the fractional parts of the square roots of the first eight primes
  * (2, 3, 5, 7, 11, 13, 17, 19).
  */
@@ -42,7 +42,7 @@ static const uint32_t initial_hash_values[SHA256_STATE_WORDS] = {
 };
 
 /**
- * The sixty-four round constants (FIPS 180-4, 4.2.3): the first 32 bits of
+ * The sixty-four round constants (FIPS 180-4, 4.2.2): the first 32 bits of
  * the fractional parts of the cube roots of the first sixty-four primes
  * (2, 3, 5, ..., 311).
  */
@@ -78,8 +78,7 @@ static const uint32_t round_constants[SHA256_ROUND_COUNT] = {
 static const char hex_digits[] = "0123456789abcdef";
 
 /**
- * Rotate value right by bit_count bits, as FIPS 180-4, 4.1.2 defines the
- * rotations.
+ * Rotate value right by bit_count bits, the ROTR of FIPS 180-4, 3.2.
  *
  * Formula: rotr(x, k) = (x >> k) | (x << (32 - k)).
  *
@@ -101,8 +100,7 @@ static uint32_t rotate_right(uint32_t value, unsigned bit_count) {
 
 /**
  * Read a 32-bit word from four bytes, big-endian: the first byte is the most
- * significant (FIPS 180-4 reads the message and the length field
- * big-endian).
+ * significant (FIPS 180-4, 3.1).
  *
  * @param const uint8_t *bytes
  *   The four bytes to read.
@@ -122,7 +120,7 @@ static uint32_t read_big_endian_u32(const uint8_t *bytes) {
 
 /**
  * Write a 32-bit word into four bytes, big-endian: the most significant byte
- * first (FIPS 180-4 writes the digest and the length field big-endian).
+ * first (FIPS 180-4, 3.1).
  *
  * @param uint8_t *bytes
  *   Where the four bytes are written.
@@ -139,7 +137,7 @@ static void write_big_endian_u32(uint8_t *bytes, uint32_t value) {
 }
 
 /**
- * Fill the context with the initial state (FIPS 180-4, 5.3.1): the eight
+ * Fill the context with the initial state (FIPS 180-4, 5.3.3): the eight
  * hash values, an empty block and no bytes yet. sha256_create calls it, and
  * sha256_final calls it after the digest, so one hasher serves many
  * messages.
@@ -173,8 +171,9 @@ static void fill_message_schedule(const uint8_t block[SHA256_BLOCK_SIZE], uint32
     schedule[t] = read_big_endian_u32(&block[t * 4]);
   }
 
-  // The other forty-eight words (FIPS 180-4, 6.2.2, step 1): the standard's
-  // sigma0 on W[t-15], sigma1 on W[t-2], then the four-term sum.
+  // The other forty-eight words (FIPS 180-4, 6.2.2, step 1): the standard's small
+  // sigma 0 on W[t-15] (4.6), small sigma 1 on W[t-2] (4.7), then the four-term
+  // sum.
   for (size_t t = SHA256_WORD_COUNT; t < SHA256_ROUND_COUNT; t++) {
     uint32_t w15 = schedule[t - 15];
     uint32_t w15_rotated_7 = rotate_right(w15, 7);
@@ -216,28 +215,30 @@ static void process_block(struct sha256 *ctx, const uint8_t block[SHA256_BLOCK_S
   uint32_t g = ctx->state[6];
   uint32_t h = ctx->state[7];
 
-  // The 64 rounds (FIPS 180-4, 6.2.2, step 3): the standard's S1, Ch, T1,
-  // S0, Maj and T2, then the working variables shift down.
+  // The 64 rounds (FIPS 180-4, 6.2.2, step 3): T1 and T2 from the functions of
+  // 4.1.2, whose numbers stand below, then the working variables shift down.
   for (size_t t = 0; t < SHA256_ROUND_COUNT; t++) {
-    // The standard's S1(e): the three rotations of e, then their union.
+    // The standard's capital sigma 1 of e (4.5): the exclusive or of three
+    // rotations.
     uint32_t e_rotated_6 = rotate_right(e, 6);
     uint32_t e_rotated_11 = rotate_right(e, 11);
     uint32_t e_rotated_25 = rotate_right(e, 25);
     uint32_t s1 = e_rotated_6 ^ e_rotated_11 ^ e_rotated_25;
 
-    // The standard's Ch(e, f, g): f where e's bit is 1, g where it is 0.
+    // The standard's Ch(e, f, g) (4.2): f where e's bit is 1, g where it is 0.
     uint32_t ch = (e & f) ^ ((~e) & g);
 
     // The standard's T1.
     uint32_t t1 = h + s1 + ch + round_constants[t] + schedule[t];
 
-    // The standard's S0(a): the three rotations of a, then their union.
+    // The standard's capital sigma 0 of a (4.4): the exclusive or of three
+    // rotations.
     uint32_t a_rotated_2 = rotate_right(a, 2);
     uint32_t a_rotated_13 = rotate_right(a, 13);
     uint32_t a_rotated_22 = rotate_right(a, 22);
     uint32_t s0 = a_rotated_2 ^ a_rotated_13 ^ a_rotated_22;
 
-    // The standard's Maj(a, b, c): the majority of the three values' bits.
+    // The standard's Maj(a, b, c) (4.3): the majority of the three values' bits.
     uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
 
     // The standard's T2.
@@ -302,8 +303,9 @@ int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length) {
     return 0;
   }
 
-  // The standard ends at 2^64 - 1 bits: past them, the total and the length
-  // field would wrap to a small number, and the digest would be wrong.
+  // The standard ends at 2^64 - 1 bits (FIPS 180-4, 1): past them, the total
+  // and the length field would wrap to a small number, and the digest would be
+  // wrong.
   if (length > (UINT64_MAX / 8) - ctx->total_length) {
     return 1;
   }
@@ -349,7 +351,7 @@ int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE]) {
     return 1;
   }
 
-  // The padding (FIPS 180-4, 5.1): a 0x80 byte, then zero bytes until the
+  // The padding (FIPS 180-4, 5.1.1): a 0x80 byte, then zero bytes until the
   // block holds room for the 8-byte length field at its end.
   ctx->block[ctx->block_length] = 0x80;
   ctx->block_length++;
@@ -368,7 +370,7 @@ int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE]) {
     ctx->block_length++;
   }
 
-  // The message length in bits, big-endian (FIPS 180-4, 5.1): the total in
+  // The message length in bits, big-endian (FIPS 180-4, 5.1.1): the total in
   // bytes times eight, in the block's last eight bytes.
   size_t length_offset = SHA256_BLOCK_SIZE - 8;
   uint64_t bit_length = ctx->total_length * UINT64_C(8);

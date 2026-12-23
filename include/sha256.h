@@ -20,17 +20,17 @@
 #include <stdint.h>
 
 /**
- * The digest size in bytes: 256 bits (FIPS 180-4).
+ * The digest size in bytes: 256 bits (FIPS 180-4, figure 1).
  */
 #define SHA256_DIGEST_SIZE 32
 
 /**
- * The block size in bytes: 512 bits (FIPS 180-4).
+ * The block size in bytes: 512 bits (FIPS 180-4, figure 1).
  */
 #define SHA256_BLOCK_SIZE 64
 
 /**
- * The number of state words: eight 32-bit words, 256 bits (FIPS 180-4).
+ * The number of state words: eight 32-bit words, 256 bits (FIPS 180-4, 5.3.3).
  */
 #define SHA256_STATE_WORDS 8
 
@@ -40,12 +40,11 @@
 #define SHA256_HEX_SIZE 65
 
 /**
- * The SHA-256 hasher: its state, its block buffer and its running total, as
- * FIPS 180-4's 5.1 defines them.
+ * The SHA-256 hasher: its state, its block buffer and its running total.
  */
 struct sha256 {
   /**
-   * The chaining state: eight 32-bit words, the standard's H registers;
+   * The chaining state: eight 32-bit words, the standard's hash value H;
    * they leave the hasher big-endian, as the digest is defined.
    *
    * @var uint32_t state[SHA256_STATE_WORDS].
@@ -77,7 +76,7 @@ struct sha256 {
 };
 
 /**
- * Create a hasher in its initial state (FIPS 180-4, 5.3.1).
+ * Create a hasher in its initial state (FIPS 180-4, 5.3.3).
  *
  * Every field is set: the eight state words, an empty block and no bytes
  * yet.
@@ -104,8 +103,8 @@ void sha256_destroy(struct sha256 *ctx);
  * matter: the same message gives the same digest, however it is split. A
  * zero-length update succeeds and changes nothing.
  *
- * The standard ends a message at 2^64 - 1 bits, so at 2^61 - 1 bytes. An update
- * that would go over them gives an error and changes nothing.
+ * The standard ends a message at 2^64 - 1 bits (FIPS 180-4, 1), so at 2^61 - 1
+ * bytes. An update that would go over them gives an error and changes nothing.
  *
  * @param struct sha256 *ctx
  *   The hasher; NULL gives an error.
@@ -123,7 +122,7 @@ int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length);
 /**
  * Finish the message: pad it, process the last block and write the digest.
  *
- * The padding and the 64-bit length field are FIPS 180-4's, 5.1. The digest
+ * The padding and the 64-bit length field are FIPS 180-4's, 5.1.1. The digest
  * is the eight state words, big-endian (FIPS 180-4, 6.2.2). After the call
  * the context is back in its initial state, so the same hasher can hash
  * another message without being created again.
