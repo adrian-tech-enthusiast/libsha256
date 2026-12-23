@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/sha256.h"
 #include "sha256_unit_tests.h"
 
@@ -391,9 +392,9 @@ static int check_chunked_update(void) {
  */
 static int check_long_message(void) {
   // The message: LONG_MESSAGE_LENGTH 'a' bytes.
-  uint8_t *message = malloc(LONG_MESSAGE_LENGTH);
+  uint8_t *message = allocator_allocate(LONG_MESSAGE_LENGTH, sizeof(uint8_t));
   if (message == NULL) {
-    printf("FAIL: the long message (malloc returned NULL)\n");
+    printf("FAIL: the long message (allocator_allocate returned NULL)\n");
     return 1;
   }
   for (size_t j = 0; j < LONG_MESSAGE_LENGTH; j++) {
@@ -403,7 +404,7 @@ static int check_long_message(void) {
   // The digest, fed in chunks: it must match the published vector.
   char hex[SHA256_HEX_SIZE];
   int hash_status = hash_chunked_hex(message, LONG_MESSAGE_LENGTH, LONG_CHUNK_SIZE, hex);
-  free(message);
+  allocator_free(message);
   if (hash_status != 0) {
     printf("FAIL: the long message (create, update or final failed)\n");
     return 1;
