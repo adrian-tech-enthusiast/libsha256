@@ -2,10 +2,10 @@
  * @file sha256_unit_tests.c
  * @brief The unit tests of the library.
  *
- * They check the hasher against FIPS 180-4 and the published NIST vectors:
- * the known answers, the boundary lengths around the padding's and the
- * block's edges, the chunked path a file read takes, the reset after final,
- * the initial state, and the NULL and degenerate cases.
+ * They check the hasher against FIPS 180-4 and NIST's example values: the known
+ * answers, the boundary lengths around the padding's and the block's edges, the
+ * chunked path a file read takes, the reset after final, the initial state, and
+ * the NULL and degenerate cases.
  */
 
 #include <stdint.h>
@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/sha256.h"
 #include "sha256_unit_tests.h"
 
@@ -36,7 +37,7 @@
 #define LONG_CHUNK_SIZE 4096
 
 /**
- * The published digest of "abc" (FIPS 180-4's example), as the lowercase hex
+ * The digest of "abc" (NIST's first example value), as the lowercase hex
  * string; the table and the zero-length check share it.
  */
 static const char abc_hex[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -75,14 +76,16 @@ struct known_answer {
 };
 
 /**
- * The known answers, with their sources: "abc" is FIPS 180-4's example, the
- * other two are NIST's published vectors. The digests were checked with
- * coreutils' sha256sum and Python's hashlib, which agree.
+ * The known answers: "abc" and the 56-byte message are NIST's two example values
+ * for SHA-256. All three digests were checked with coreutils' sha256sum and
+ * Python's hashlib, which agree.
+ *
+ * @see https://csrc.nist.gov/projects/cryptographic-standards-and-guidelines/example-values
  */
 static const struct known_answer known_answers[] = {
   {"", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "the empty message"},
-  {"abc", abc_hex, "the FIPS 180-4 example"},
-  {"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the 56-byte NIST vector"},
+  {"abc", abc_hex, "the first NIST example"},
+  {"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "the second NIST example, 56 bytes"},
 };
 
 /**
@@ -109,6 +112,9 @@ struct boundary_answer {
   const char *expected_hex;
 };
 
+/**
+ * The boundary lengths.
+ */
 static const struct boundary_answer boundary_answers[] = {
   {1, "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
   {55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"},
@@ -291,15 +297,15 @@ static int check_boundary_lengths(void) {
 
 /**
  * Check the create: every field starts at its initial value (FIPS 180-4,
- * 5.3.1), so nothing reads uninitialized memory.
+ * 5.3.3), so nothing reads uninitialized memory.
  *
- * Prints one PASS or FAIL line.
+ * Prints one line.
  *
  * @return int
  *   0 when the check passed, otherwise 1.
  */
 static int check_initial_state(void) {
-  // The eight initial hash values (FIPS 180-4, 5.3.1), restated here as the
+  // The eight initial hash values (FIPS 180-4, 5.3.3), restated here as the
   // test's own reference.
   static const uint32_t expected_state[SHA256_STATE_WORDS] = {
     UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372),
@@ -309,8 +315,7 @@ static int check_initial_state(void) {
 
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
-    printf("FAIL: the initial state (sha256_create returned NULL)\n");
-    return 1;
+    return unit_test_report("sha256_create()", 0, "a hasher could not be created");
   }
 
   // The state words and the empty block, the zero total.
@@ -320,16 +325,9 @@ static int check_initial_state(void) {
       state_ok = 0;
     }
   }
-  int lengths_ok = (ctx->block_length == 0) && (ctx->total_length == 0);
-
+  int is_right = (state_ok == 1) && (ctx->block_length == 0) && (ctx->total_length == 0);
   sha256_destroy(ctx);
-
-  if ((state_ok != 0) && (lengths_ok != 0)) {
-    printf("PASS: the create fills every field\n");
-    return 0;
-  }
-  printf("FAIL: the create left a field unset\n");
-  return 1;
+  return unit_test_report("sha256_create()", is_right, "it fills every field");
 }
 
 /**
@@ -446,7 +444,7 @@ static int update_or_final_failed(int first_update, int first_final, int second_
  * state, so the same hasher gives the same digest for the same message
  * twice, without being created again.
  *
- * Prints one PASS or FAIL line.
+ * Prints one line.
  *
  * @return int
  *   0 when the check passed, otherwise 1.
@@ -454,8 +452,7 @@ static int update_or_final_failed(int first_update, int first_final, int second_
 static int check_final_resets(void) {
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
-    printf("FAIL: the reset (sha256_create returned NULL)\n");
-    return 1;
+    return unit_test_report("sha256_final()", 0, "a hasher could not be created");
   }
   uint8_t first_digest[SHA256_DIGEST_SIZE];
   uint8_t second_digest[SHA256_DIGEST_SIZE];
@@ -469,18 +466,13 @@ static int check_final_resets(void) {
   // Free the hasher: the checks below read only the digests.
   sha256_destroy(ctx);
 
-  if (update_or_final_failed(first_update, first_final, second_update, second_final)) {
-    printf("FAIL: the reset (an update or final failed)\n");
-    return 1;
+  if (update_or_final_failed(first_update, first_final, second_update, second_final) == 1) {
+    return unit_test_report("sha256_final()", 0, "an update or a final of the reset failed");
   }
 
   // The two digests must be equal.
-  if (memcmp(first_digest, second_digest, SHA256_DIGEST_SIZE) == 0) {
-    printf("PASS: the reset gives the same digest twice\n");
-    return 0;
-  }
-  printf("FAIL: the reset gave different digests\n");
-  return 1;
+  int difference = memcmp(first_digest, second_digest, SHA256_DIGEST_SIZE);
+  return unit_test_report("sha256_final()", difference == 0, "the hasher gives the same digest twice");
 }
 
 /**
@@ -511,7 +503,7 @@ static int null_cases_gave_an_error(int null_context_update, int null_data_updat
  * a NULL context, NULL data with bytes or a NULL digest; destroy and to_hex
  * do nothing on NULL; and a zero-length update succeeds and changes nothing.
  *
- * Prints one PASS or FAIL line per case.
+ * Prints one line per case.
  *
  * @return int
  *   The number of checks that failed.
@@ -522,8 +514,7 @@ static int check_null(void) {
   // The hasher for the cases that need one.
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
-    printf("FAIL: the NULL cases (sha256_create returned NULL)\n");
-    return 1;
+    return unit_test_report("sha256_create()", 0, "a hasher for the NULL cases could not be created");
   }
   uint8_t digest[SHA256_DIGEST_SIZE];
   char hex[SHA256_HEX_SIZE];
@@ -539,12 +530,8 @@ static int check_null(void) {
   sha256_to_hex(NULL, hex);
   sha256_to_hex(digest, NULL);
 
-  if (null_cases_gave_an_error(null_context_update, null_data_update, null_context_final, null_digest_final)) {
-    printf("PASS: the NULL context, data and digest give an error\n");
-  } else {
-    printf("FAIL: a NULL case did not give an error\n");
-    failures++;
-  }
+  int all_refused = null_cases_gave_an_error(null_context_update, null_data_update, null_context_final, null_digest_final);
+  failures += unit_test_report("sha256_update() and sha256_final()", all_refused, "a NULL hasher, NULL data and a NULL digest give an error");
 
   // A zero-length update succeeds and changes nothing: "abc" fed after it
   // still gives the known digest, through this very hasher.
@@ -553,17 +540,12 @@ static int check_null(void) {
   int final_status = sha256_final(ctx, digest);
   sha256_destroy(ctx);
   if ((empty_update != 0) || (abc_update != 0) || (final_status != 0)) {
-    printf("FAIL: the zero-length update (a step failed)\n");
-    return 1;
+    failures += unit_test_report("sha256_update()", 0, "a step after the update without bytes failed");
+    return failures;
   }
   sha256_to_hex(digest, hex);
-  if (strcmp(hex, abc_hex) == 0) {
-    printf("PASS: the zero-length update changes nothing\n");
-  } else {
-    printf("FAIL: the zero-length update changed the digest\n");
-    failures++;
-  }
-
+  int difference = strcmp(hex, abc_hex);
+  failures += unit_test_report("sha256_update()", difference == 0, "an update without bytes changes nothing");
   return failures;
 }
 
@@ -618,11 +600,62 @@ static int check_longest_message(void) {
   return failures;
 }
 
+/**
+ * Check the length in the last block: all 64 bits of it (FIPS 180-4, 5.1.1).
+ *
+ * A message that needs the upper 32 bits has 512 MiB or more. So the check sets the
+ * hasher's total by hand, to whole blocks, as if they had been hashed without a
+ * change of the state. The expected digest comes from a program of its own, written
+ * from the standard.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_length_of_a_long_message(void) {
+  struct sha256 *ctx = sha256_create();
+  if (ctx == NULL) {
+    return unit_test_report("sha256_create()", 0, "a hasher for the long message could not be created");
+  }
+  ctx->total_length = UINT64_C(0x0123456789abcdc0);
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  int final_status = sha256_final(ctx, digest);
+  sha256_destroy(ctx);
+  if (final_status != 0) {
+    return unit_test_report("sha256_final()", 0, "the long message gave an error");
+  }
+  char hex[SHA256_HEX_SIZE];
+  sha256_to_hex(digest, hex);
+  int difference = strcmp(hex, "14e29f5f71049569fe4c2dfbbd0aa6d24571afff9d5533b9781eebad8b9c114f");
+  return unit_test_report("sha256_final()", difference == 0, "each of the 64 bits of the length is hashed");
+}
+
+/**
+ * Check the text of a digest, and the zero byte at its end.
+ *
+ * The place for the text is full of another character before, so a zero byte that was
+ * there by chance can't pass.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_hex_text(void) {
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  for (size_t i = 0; i < SHA256_DIGEST_SIZE; i++) {
+    digest[i] = (uint8_t)(8 * i + 7);
+  }
+  const char expected[SHA256_HEX_SIZE] = "070f171f272f373f474f575f676f777f878f979fa7afb7bfc7cfd7dfe7eff7ff";
+  char hex[SHA256_HEX_SIZE];
+  memset(hex, 'x', sizeof(hex));
+  sha256_to_hex(digest, hex);
+  int difference = memcmp(hex, expected, sizeof(expected));
+  return unit_test_report("sha256_to_hex()", difference == 0, "64 digits and a zero byte");
+}
+
 /** {@inheritdoc} */
 int run_sha256_unit_tests(void) {
   int failures = 0;
 
-  // The known answers of FIPS 180-4 and NIST, and the boundary lengths.
+  // The known answers, and the boundary lengths.
   failures += check_known_answers();
   failures += check_boundary_lengths();
   failures += check_initial_state();
@@ -637,6 +670,10 @@ int run_sha256_unit_tests(void) {
 
   // The end of what the standard allows.
   failures += check_longest_message();
+  failures += check_length_of_a_long_message();
+
+  // The digest as a text.
+  failures += check_hex_text();
 
   if (failures == 0) {
     return EXIT_SUCCESS;
