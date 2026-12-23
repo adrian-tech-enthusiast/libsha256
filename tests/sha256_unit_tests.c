@@ -566,6 +566,57 @@ static int check_null(void) {
   return failures;
 }
 
+/**
+ * Check the longest message: 2^64 - 1 bits (FIPS 180-4, 1), so 2^61 - 1 whole
+ * bytes. Nobody can feed that many, so the check sets the hasher's total to one
+ * byte below the limit.
+ *
+ * An update that goes over the limit must give an error and change nothing; the
+ * last byte before it must still fit.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
+static int check_longest_message(void) {
+  const uint64_t longest_length = UINT64_MAX / 8;
+  const uint8_t bytes[] = {'a', 'b'};
+  struct sha256 *ctx = sha256_create();
+  if (ctx == NULL) {
+    printf("FAIL: the longest message (sha256_create returned NULL)\n");
+    return 1;
+  }
+  ctx->total_length = longest_length - 1;
+
+  // Two bytes are one too many: nothing may be taken.
+  int two_bytes = sha256_update(ctx, bytes, 2);
+  int unchanged = ((ctx->total_length == longest_length - 1) && (ctx->block_length == 0));
+
+  // One byte fits, and then only an update without bytes.
+  int last_byte = sha256_update(ctx, bytes, 1);
+  int one_more = sha256_update(ctx, bytes, 1);
+  int no_byte = sha256_update(ctx, bytes, 0);
+  int full = ((ctx->total_length == longest_length) && (ctx->block_length == 1));
+  sha256_destroy(ctx);
+
+  int failures = 0;
+  if ((two_bytes != 1) || (unchanged == 0)) {
+    printf("FAIL: two bytes over the limit gave %d, or changed the hasher\n", two_bytes);
+    failures++;
+  }
+  if ((last_byte != 0) || (no_byte != 0)) {
+    printf("FAIL: the last byte gave %d, and an update without bytes gave %d\n", last_byte, no_byte);
+    failures++;
+  }
+  if ((one_more != 1) || (full == 0)) {
+    printf("FAIL: a byte after the longest message gave %d, or changed the hasher\n", one_more);
+    failures++;
+  }
+  if (failures == 0) {
+    printf("PASS: the message ends at 2^64 - 1 bits\n");
+  }
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_sha256_unit_tests(void) {
   int failures = 0;
@@ -582,6 +633,9 @@ int run_sha256_unit_tests(void) {
 
   // The NULL and degenerate cases.
   failures += check_null();
+
+  // The end of what the standard allows.
+  failures += check_longest_message();
 
   if (failures == 0) {
     return EXIT_SUCCESS;
