@@ -1,5 +1,9 @@
 # libsha256
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libsha256/actions/workflows/unit-tests.yml) |
+
 A C library that computes SHA-256 as the Secure Hash Standard defines it
 ([FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)). It hashes a message of
 up to 2^64 - 1 bits to 32 bytes, so you can check that a file is the one you expect. The bytes are put
