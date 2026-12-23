@@ -299,6 +299,12 @@ int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length) {
     return 0;
   }
 
+  // The standard ends at 2^64 - 1 bits: past them, the total and the length
+  // field would wrap to a small number, and the digest would be wrong.
+  if (length > (UINT64_MAX / 8) - ctx->total_length) {
+    return 1;
+  }
+
   // The running total, for the length field sha256_final appends.
   ctx->total_length += length;
 

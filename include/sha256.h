@@ -2,8 +2,8 @@
  * @file sha256.h
  * @brief SHA-256, written from scratch to FIPS 180-4.
  *
- * SHA-256 hashes a message of any length to a 32-byte digest. The hasher
- * streams: feed it the bytes of a file in chunks of any size, take the
+ * SHA-256 hashes a message of up to 2^64 - 1 bits to a 32-byte digest. The
+ * hasher streams: feed it the bytes of a file in chunks of any size, take the
  * 32-byte digest, and its 64-character lowercase hex string. The message
  * schedule, the rounds, the padding and the length field are FIPS 180-4's,
  * and the words are assembled byte by byte, big-endian, so the result does
@@ -103,6 +103,9 @@ void sha256_destroy(struct sha256 *ctx);
  * matter: the same message gives the same digest, however it is split. A
  * zero-length update succeeds and changes nothing.
  *
+ * The standard ends a message at 2^64 - 1 bits, so at 2^61 - 1 bytes. An update
+ * that would go over them gives an error and changes nothing.
+ *
  * @param struct sha256 *ctx
  *   The hasher; NULL gives an error.
  * @param const uint8_t *data
@@ -111,7 +114,8 @@ void sha256_destroy(struct sha256 *ctx);
  *   The number of bytes to feed.
  *
  * @return int
- *   0 on success; 1 on a NULL context, or NULL data with length > 0.
+ *   0 on success; 1 on a NULL context, on NULL data with length > 0, or when
+ *   the message would be too long.
  */
 int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length);
 

@@ -2,7 +2,7 @@
 
 A C library that computes SHA-256 as the Secure Hash Standard defines it
 ([FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)). It hashes a message of
-any length to 32 bytes, so you can check that a file is the one you expect. The bytes are put
+up to 2^64 - 1 bits to 32 bytes, so you can check that a file is the one you expect. The bytes are put
 together one by one, so the result is the same on every machine.
 
 ## Features
@@ -158,7 +158,7 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 |---|---|
 | `struct sha256 *sha256_create(void)` | Creates a hasher in its initial state; returns `NULL` on failure. |
 | `void sha256_destroy(struct sha256 *ctx)` | Frees a hasher; `NULL` does nothing. |
-| `int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length)` | Feeds the next bytes of the message, in chunks of any size; returns 0 on success, 1 on a `NULL` context or `NULL` data with bytes. A zero-length update succeeds and changes nothing. |
+| `int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length)` | Feeds the next bytes of the message, in chunks of any size; returns 0 on success, 1 on a `NULL` context, on `NULL` data with bytes, or when the message would be longer than 2^64 - 1 bits. A zero-length update succeeds and changes nothing. |
 | `int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE])` | Pads the message, writes the 32-byte digest and resets the context, so the same hasher can hash another message; returns 0 on success, 1 on a `NULL` context or a `NULL` digest. |
 | `void sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex[SHA256_HEX_SIZE])` | Encodes a digest as a 64-character lowercase hex string plus the `'\0'`; `NULL` does nothing. |
 
