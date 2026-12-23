@@ -83,7 +83,8 @@ struct sha256 {
  * yet.
  *
  * @return struct sha256*
- *   The pointer to the new hasher; otherwise NULL.
+ *   The new hasher, which sha256_destroy() frees. NULL when the memory is
+ *   missing.
  */
 struct sha256 *sha256_create(void);
 

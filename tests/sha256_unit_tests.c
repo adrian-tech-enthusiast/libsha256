@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/sha256.h"
 #include "sha256_unit_tests.h"
 
@@ -218,7 +219,7 @@ static int hash_chunked_hex(const uint8_t *message, size_t length, size_t chunk,
  * Prints one PASS or FAIL line per row.
  *
  * @return int
- *   0 when every row passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_known_answers(void) {
   int failures = 0;
@@ -253,7 +254,7 @@ static int check_known_answers(void) {
  * Prints one PASS or FAIL line per row.
  *
  * @return int
- *   0 when every row passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_boundary_lengths(void) {
   int failures = 0;
@@ -339,7 +340,7 @@ static int check_initial_state(void) {
  * Prints one PASS or FAIL line per chunk size.
  *
  * @return int
- *   0 when every row passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_chunked_update(void) {
   int failures = 0;
@@ -391,9 +392,9 @@ static int check_chunked_update(void) {
  */
 static int check_long_message(void) {
   // The message: LONG_MESSAGE_LENGTH 'a' bytes.
-  uint8_t *message = malloc(LONG_MESSAGE_LENGTH);
+  uint8_t *message = allocator_allocate(LONG_MESSAGE_LENGTH, sizeof(uint8_t));
   if (message == NULL) {
-    printf("FAIL: the long message (malloc returned NULL)\n");
+    printf("FAIL: the long message (allocator_allocate returned NULL)\n");
     return 1;
   }
   for (size_t j = 0; j < LONG_MESSAGE_LENGTH; j++) {
@@ -403,7 +404,7 @@ static int check_long_message(void) {
   // The digest, fed in chunks: it must match the published vector.
   char hex[SHA256_HEX_SIZE];
   int hash_status = hash_chunked_hex(message, LONG_MESSAGE_LENGTH, LONG_CHUNK_SIZE, hex);
-  free(message);
+  allocator_free(message);
   if (hash_status != 0) {
     printf("FAIL: the long message (create, update or final failed)\n");
     return 1;
@@ -513,7 +514,7 @@ static int null_cases_gave_an_error(int null_context_update, int null_data_updat
  * Prints one PASS or FAIL line per case.
  *
  * @return int
- *   0 when every check passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_null(void) {
   int failures = 0;

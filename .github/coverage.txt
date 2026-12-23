@@ -1,4 +1,0 @@
-# The lines and branches that no test runs; c-library-ci's README explains the check.
-# <file> | <function> | <the line's text> | <the reason>
-src/sha256.c | sha256_create | if (ctx == NULL) { | only when an allocation fails: #21
-src/sha256.c | sha256_create | return NULL; | only when an allocation fails: #21

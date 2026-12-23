@@ -10,10 +10,18 @@
  * (tests/sha256_unit_tests.c).
  */
 
+#include <limits.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/sha256.h"
+
+/**
+ * What the library assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(CHAR_BIT == 8, "libsha256 needs bytes of 8 bits: a block is 64 of them, and a digest 32");
+_Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 bits: the length of a message is counted in an uint64_t");
 
 /**
  * The number of schedule words per block and the number of rounds: the
@@ -261,7 +269,7 @@ static void process_block(struct sha256 *ctx, const uint8_t block[SHA256_BLOCK_S
 /** {@inheritdoc} */
 struct sha256 *sha256_create(void) {
   // Allocate the hasher's storage.
-  struct sha256 *ctx = malloc(sizeof *ctx);
+  struct sha256 *ctx = allocator_allocate(1, sizeof(*ctx));
   if (ctx == NULL) {
     return NULL;
   }
@@ -274,13 +282,8 @@ struct sha256 *sha256_create(void) {
 
 /** {@inheritdoc} */
 void sha256_destroy(struct sha256 *ctx) {
-  // A NULL hasher has nothing to free.
-  if (ctx == NULL) {
-    return;
-  }
-
-  // The hasher owns no children: freeing it is enough.
-  free(ctx);
+  // The hasher owns no children, and freeing NULL does nothing.
+  allocator_free(ctx);
 }
 
 /** {@inheritdoc} */
