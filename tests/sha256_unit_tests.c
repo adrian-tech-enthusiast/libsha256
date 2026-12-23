@@ -219,7 +219,7 @@ static int hash_chunked_hex(const uint8_t *message, size_t length, size_t chunk,
  * Prints one PASS or FAIL line per row.
  *
  * @return int
- *   0 when every row passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_known_answers(void) {
   int failures = 0;
@@ -254,7 +254,7 @@ static int check_known_answers(void) {
  * Prints one PASS or FAIL line per row.
  *
  * @return int
- *   0 when every row passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_boundary_lengths(void) {
   int failures = 0;
@@ -340,7 +340,7 @@ static int check_initial_state(void) {
  * Prints one PASS or FAIL line per chunk size.
  *
  * @return int
- *   0 when every row passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_chunked_update(void) {
   int failures = 0;
@@ -514,7 +514,7 @@ static int null_cases_gave_an_error(int null_context_update, int null_data_updat
  * Prints one PASS or FAIL line per case.
  *
  * @return int
- *   0 when every check passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_null(void) {
   int failures = 0;

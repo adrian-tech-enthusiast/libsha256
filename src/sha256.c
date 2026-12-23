@@ -10,10 +10,18 @@
  * (tests/sha256_unit_tests.c).
  */
 
+#include <limits.h>
 #include <stdint.h>
 #include <string.h>
 #include <allocator.h>
 #include "../include/sha256.h"
+
+/**
+ * What the library assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(CHAR_BIT == 8, "libsha256 needs bytes of 8 bits: a block is 64 of them, and a digest 32");
+_Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 bits: the length of a message is counted in an uint64_t");
 
 /**
  * The number of schedule words per block and the number of rounds: the
