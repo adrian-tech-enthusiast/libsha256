@@ -5,6 +5,11 @@
 #include "../include/sha256.h"
 #include "allocation_unit_tests.h"
 
+/**
+ * Room for the name of a check: its text, and two numbers of up to 20 digits.
+ */
+#define NAME_SIZE 96
+
 /** {@inheritdoc} */
 int run_allocation_unit_tests(struct allocator_counter *counter) {
   int failures = 0;
@@ -16,12 +21,10 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
   const size_t block_count = allocator_counter_blocks(counter);
   sha256_destroy(hasher);
   const size_t left_count = allocator_counter_blocks(counter);
-  if (call_count == 1 && block_count == 1 && left_count == 0) {
-    printf("PASS: a hasher is one block, and it goes back\n");
-  } else {
-    printf("FAIL: a hasher took %zu calls and %zu blocks, and %zu blocks are left\n", call_count, block_count, left_count);
-    failures++;
-  }
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "it takes 1 call and 1 block (%zu and %zu)", call_count, block_count);
+  failures += unit_test_report("sha256_create()", (call_count == 1) && (block_count == 1), name);
+  failures += unit_test_report("sha256_destroy()", left_count == 0, "it gives the block back");
 
   // Without memory there is no hasher, and destroying nothing does nothing.
   allocator_counter_fail_once(counter, 1);
