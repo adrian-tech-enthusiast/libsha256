@@ -24,6 +24,11 @@
 #define TEST_MESSAGE_SIZE (SHA256_BLOCK_SIZE + 1)
 
 /**
+ * Room for the name of a message, with a number of up to 20 digits.
+ */
+#define CASE_NAME_SIZE 80
+
+/**
  * The chunked-equivalence message: 200 bytes, so the chunk sizes below
  * (including 100) split it more than once.
  */
@@ -219,10 +224,45 @@ static int hash_chunked_hex(const uint8_t *message, size_t length, size_t chunk,
 }
 
 /**
+ * Room for the name of a check: its text and two digests.
+ */
+#define REPORT_NAME_SIZE 256
+
+/**
+ * Check the digest of a message, as a text. A failure says which one came.
+ *
+ * @param const char *subject
+ *   The function that is tested.
+ * @param const char *case_name
+ *   The message.
+ * @param int hash_status
+ *   0 when there is a digest; otherwise a step on the way to it failed.
+ * @param const char *hex
+ *   The digest.
+ * @param const char *expected_hex
+ *   The digest that is expected.
+ *
+ * @return int
+ *   0 when the two are the same, otherwise 1.
+ */
+static int check_digest(const char *subject, const char *case_name, int hash_status, const char *hex, const char *expected_hex) {
+  char name[REPORT_NAME_SIZE];
+  if (hash_status != 0) {
+    snprintf(name, sizeof(name), "%s (create, update or final failed)", case_name);
+    return unit_test_report(subject, 0, name);
+  }
+  if (strcmp(hex, expected_hex) != 0) {
+    snprintf(name, sizeof(name), "%s (expected %s, got %s)", case_name, expected_hex, hex);
+    return unit_test_report(subject, 0, name);
+  }
+  return unit_test_report(subject, 1, case_name);
+}
+
+/**
  * Check the known answers: each message's digest must match its published
  * hex string exactly.
  *
- * Prints one PASS or FAIL line per row.
+ * Prints one line per row.
  *
  * @return int
  *   The number of checks that failed.
@@ -234,21 +274,9 @@ static int check_known_answers(void) {
     size_t length = strlen(message);
 
     // The digest as hex, through the whole path.
-    char hex[SHA256_HEX_SIZE];
+    char hex[SHA256_HEX_SIZE] = "";
     int hash_status = hash_message_hex((const uint8_t *)message, length, hex);
-    if (hash_status != 0) {
-      printf("FAIL: %s (create, update or final failed)\n", known_answers[i].case_name);
-      failures++;
-      continue;
-    }
-
-    // The exact comparison: a hash either matches its known answer or not.
-    if (strcmp(hex, known_answers[i].expected_hex) == 0) {
-      printf("PASS: %s\n", known_answers[i].case_name);
-    } else {
-      printf("FAIL: %s (expected %s, got %s)\n", known_answers[i].case_name, known_answers[i].expected_hex, hex);
-      failures++;
-    }
+    failures += check_digest("sha256_final()", known_answers[i].case_name, hash_status, hex, known_answers[i].expected_hex);
   }
   return failures;
 }
@@ -257,7 +285,7 @@ static int check_known_answers(void) {
  * Check the boundary lengths: 'a' repeated length times, around the
  * padding's edges (55, 56) and the block's edges (63, 64, 65).
  *
- * Prints one PASS or FAIL line per row.
+ * Prints one line per row.
  *
  * @return int
  *   The number of checks that failed.
@@ -277,20 +305,11 @@ static int check_boundary_lengths(void) {
     }
 
     // The digest as hex, through the whole path.
-    char hex[SHA256_HEX_SIZE];
+    char hex[SHA256_HEX_SIZE] = "";
     int hash_status = hash_message_hex(message, length, hex);
-    if (hash_status != 0) {
-      printf("FAIL: the %zu-byte message (create, update or final failed)\n", length);
-      failures++;
-      continue;
-    }
-
-    if (strcmp(hex, boundary_answers[i].expected_hex) == 0) {
-      printf("PASS: the %zu-byte message\n", length);
-    } else {
-      printf("FAIL: the %zu-byte message (expected %s, got %s)\n", length, boundary_answers[i].expected_hex, hex);
-      failures++;
-    }
+    char case_name[CASE_NAME_SIZE];
+    snprintf(case_name, sizeof(case_name), "the %zu-byte message", length);
+    failures += check_digest("sha256_final()", case_name, hash_status, hex, boundary_answers[i].expected_hex);
   }
   return failures;
 }
@@ -335,7 +354,7 @@ static int check_initial_state(void) {
  * gives the same digest as the whole message in one call, as the docs
  * promise.
  *
- * Prints one PASS or FAIL line per chunk size.
+ * Prints one line per chunk size.
  *
  * @return int
  *   The number of checks that failed.
@@ -353,28 +372,18 @@ static int check_chunked_update(void) {
   char reference_hex[SHA256_HEX_SIZE];
   int reference_status = hash_message_hex(message, CHUNK_MESSAGE_SIZE, reference_hex);
   if (reference_status != 0) {
-    printf("FAIL: the chunked update (create, update or final failed)\n");
-    return 1;
+    return unit_test_report("sha256_update()", 0, "the whole message in one call has no digest");
   }
 
   // Every chunk size must give the same digest.
   for (size_t i = 0; i < chunk_size_count; i++) {
     size_t chunk = chunk_sizes[i];
 
-    char hex[SHA256_HEX_SIZE];
+    char hex[SHA256_HEX_SIZE] = "";
     int hash_status = hash_chunked_hex(message, CHUNK_MESSAGE_SIZE, chunk, hex);
-    if (hash_status != 0) {
-      printf("FAIL: the %zu-byte chunks (create, update or final failed)\n", chunk);
-      failures++;
-      continue;
-    }
-
-    if (strcmp(hex, reference_hex) == 0) {
-      printf("PASS: the %zu-byte chunks match the whole-message digest\n", chunk);
-    } else {
-      printf("FAIL: the %zu-byte chunks gave a different digest\n", chunk);
-      failures++;
-    }
+    char case_name[CASE_NAME_SIZE];
+    snprintf(case_name, sizeof(case_name), "%zu-byte chunks give the digest of the whole message", chunk);
+    failures += check_digest("sha256_update()", case_name, hash_status, hex, reference_hex);
   }
   return failures;
 }
@@ -383,7 +392,7 @@ static int check_chunked_update(void) {
  * Check the 1,000,000-'a' vector, fed in 4096-byte chunks: the classic NIST
  * test, through the path a big file takes.
  *
- * Prints one PASS or FAIL line.
+ * Prints one line.
  *
  * @return int
  *   0 when the check passed, otherwise 1.
@@ -392,28 +401,17 @@ static int check_long_message(void) {
   // The message: LONG_MESSAGE_LENGTH 'a' bytes.
   uint8_t *message = allocator_allocate(LONG_MESSAGE_LENGTH, sizeof(uint8_t));
   if (message == NULL) {
-    printf("FAIL: the long message (allocator_allocate returned NULL)\n");
-    return 1;
+    return unit_test_report("allocator_allocate()", 0, "there is no memory for the long message");
   }
   for (size_t j = 0; j < LONG_MESSAGE_LENGTH; j++) {
     message[j] = 'a';
   }
 
   // The digest, fed in chunks: it must match the published vector.
-  char hex[SHA256_HEX_SIZE];
+  char hex[SHA256_HEX_SIZE] = "";
   int hash_status = hash_chunked_hex(message, LONG_MESSAGE_LENGTH, LONG_CHUNK_SIZE, hex);
   allocator_free(message);
-  if (hash_status != 0) {
-    printf("FAIL: the long message (create, update or final failed)\n");
-    return 1;
-  }
-
-  if (strcmp(hex, long_message_hex) == 0) {
-    printf("PASS: the 1,000,000-'a' message\n");
-    return 0;
-  }
-  printf("FAIL: the 1,000,000-'a' message (expected %s, got %s)\n", long_message_hex, hex);
-  return 1;
+  return check_digest("sha256_update()", "the 1,000,000-'a' message", hash_status, hex, long_message_hex);
 }
 
 /**
@@ -558,15 +556,14 @@ static int check_null(void) {
  * last byte before it must still fit.
  *
  * @return int
- *   0 when every check passed, otherwise 1.
+ *   The number of checks that failed.
  */
 static int check_longest_message(void) {
   const uint64_t longest_length = UINT64_MAX / 8;
   const uint8_t bytes[] = {'a', 'b'};
   struct sha256 *ctx = sha256_create();
   if (ctx == NULL) {
-    printf("FAIL: the longest message (sha256_create returned NULL)\n");
-    return 1;
+    return unit_test_report("sha256_create()", 0, "a hasher for the longest message could not be created");
   }
   ctx->total_length = longest_length - 1;
 
@@ -582,21 +579,9 @@ static int check_longest_message(void) {
   sha256_destroy(ctx);
 
   int failures = 0;
-  if ((two_bytes != 1) || (unchanged == 0)) {
-    printf("FAIL: two bytes over the limit gave %d, or changed the hasher\n", two_bytes);
-    failures++;
-  }
-  if ((last_byte != 0) || (no_byte != 0)) {
-    printf("FAIL: the last byte gave %d, and an update without bytes gave %d\n", last_byte, no_byte);
-    failures++;
-  }
-  if ((one_more != 1) || (full == 0)) {
-    printf("FAIL: a byte after the longest message gave %d, or changed the hasher\n", one_more);
-    failures++;
-  }
-  if (failures == 0) {
-    printf("PASS: the message ends at 2^64 - 1 bits\n");
-  }
+  failures += unit_test_report("sha256_update()", (two_bytes == 1) && (unchanged != 0), "a second byte after 2^64 - 1 bits is refused with the first one, and nothing changes");
+  failures += unit_test_report("sha256_update()", (last_byte == 0) && (no_byte == 0), "the last byte of the longest message fits, and then an update without bytes");
+  failures += unit_test_report("sha256_update()", (one_more == 1) && (full != 0), "a byte after the longest message is refused, and nothing changes");
   return failures;
 }
 
