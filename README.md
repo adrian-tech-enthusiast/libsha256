@@ -15,6 +15,8 @@ together one by one, so the result is the same on every machine.
   the same digest, however it is split.
 - **Reusable:** `sha256_final()` writes the digest and resets the hasher, so one hasher serves many
   messages.
+- **No digest of half a message:** when a piece is refused, the hasher remembers it, and
+  `sha256_final()` gives an error.
 - **Text output:** `sha256_to_hex()` writes a digest as 64 characters, as `sha256sum` prints it.
 - **Tested with NIST's examples:** `abc` and a message of 56 bytes, and also the empty message, a
   million times `a`, and the lengths around the edges of a block.
@@ -80,15 +82,15 @@ int main(void) {
   const char *message = "abc";
 
   // Create the hasher, feed it the message and take its digest.
-  struct sha256 *ctx = sha256_create();
-  if (ctx == NULL) {
+  struct sha256 *hasher = sha256_create();
+  if (hasher == NULL) {
     fprintf(stderr, "Error: Could not create the hasher.\n");
     return EXIT_FAILURE;
   }
-  int update_status = sha256_update(ctx, (const uint8_t *)message, strlen(message));
+  int update_status = sha256_update(hasher, (const uint8_t *)message, strlen(message));
   uint8_t digest[SHA256_DIGEST_SIZE];
-  int final_status = sha256_final(ctx, digest);
-  sha256_destroy(ctx);
+  int final_status = sha256_final(hasher, digest);
+  sha256_destroy(hasher);
   if ((update_status != 0) || (final_status != 0)) {
     fprintf(stderr, "Error: Could not hash the message.\n");
     return EXIT_FAILURE;
@@ -125,8 +127,8 @@ int main(void) {
   }
 
   // Create the hasher, then feed it the file in 4096-byte chunks.
-  struct sha256 *ctx = sha256_create();
-  if (ctx == NULL) {
+  struct sha256 *hasher = sha256_create();
+  if (hasher == NULL) {
     fprintf(stderr, "Error: Could not create the hasher.\n");
     fclose(stream);
     return EXIT_FAILURE;
@@ -134,23 +136,21 @@ int main(void) {
   uint8_t buffer[4096];
   size_t bytes_read = fread(buffer, 1, sizeof(buffer), stream);
   while (bytes_read > 0) {
-    int update_status = sha256_update(ctx, buffer, bytes_read);
-    if (update_status != 0) {
-      fprintf(stderr, "Error: Could not hash the file.\n");
-      sha256_destroy(ctx);
-      fclose(stream);
-      return EXIT_FAILURE;
-    }
+    // A piece that is refused shows below: sha256_final() gives an error then.
+    (void)sha256_update(hasher, buffer, bytes_read);
     bytes_read = fread(buffer, 1, sizeof(buffer), stream);
   }
+
+  // fread() gives 0 at the end of the file, and also when the file can't be read.
+  int read_failed = ferror(stream);
   fclose(stream);
 
   // Take the digest, free the hasher and print the hex string.
   uint8_t digest[SHA256_DIGEST_SIZE];
-  int final_status = sha256_final(ctx, digest);
-  sha256_destroy(ctx);
-  if (final_status != 0) {
-    fprintf(stderr, "Error: Could not finish the hash.\n");
+  int final_status = sha256_final(hasher, digest);
+  sha256_destroy(hasher);
+  if ((read_failed != 0) || (final_status != 0)) {
+    fprintf(stderr, "Error: Could not hash the file.\n");
     return EXIT_FAILURE;
   }
   char hex[SHA256_HEX_SIZE];
@@ -177,14 +177,14 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 
 | Function | What it does |
 |---|---|
-| `struct sha256 *sha256_create(void)` | Creates a hasher in its initial state; returns `NULL` on failure. |
-| `void sha256_destroy(struct sha256 *ctx)` | Frees a hasher; `NULL` does nothing. |
-| `int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length)` | Feeds the next bytes of the message, in chunks of any size; returns 0 on success, 1 on a `NULL` context, on `NULL` data with bytes, or when the message would be longer than 2^64 - 1 bits. A zero-length update succeeds and changes nothing. |
-| `int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE])` | Pads the message, writes the 32-byte digest and resets the context, so the same hasher can hash another message; returns 0 on success, 1 on a `NULL` context or a `NULL` digest. |
-| `void sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex[SHA256_HEX_SIZE])` | Encodes a digest as a 64-character lowercase hex string plus the `'\0'`; `NULL` does nothing. |
+| `struct sha256 *sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
+| `void sha256_destroy(struct sha256 *hasher)` | Frees a hasher; `NULL` does nothing. |
+| `int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
+| `int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, makes the hasher ready for another one, and returns 0. Returns 1 and writes nothing when a piece was refused, and when a pointer is `NULL`. |
+| `int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte, and returns 0. The text may be written over the digest. Returns 1 when a pointer is `NULL`. |
 
-The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64), `SHA256_STATE_WORDS`
-(8) and `SHA256_HEX_SIZE` (65).
+The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and `SHA256_HEX_SIZE`
+(65).
 
 ## Contributing
 
