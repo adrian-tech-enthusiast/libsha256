@@ -15,7 +15,7 @@
  * What this file assumes about the machine. A compiler that has it otherwise
  * stops here with the message.
  */
-_Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 bits: the length of a message is counted in an uint64_t");
+_Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 bits: the length of a message is counted in a uint64_t");
 
 /**
  * Where the length of the message stands in the last block: in its last 8 bytes (5.1.1).

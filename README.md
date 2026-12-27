@@ -46,12 +46,12 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libsha256/releases). These commands
-install version 3.0.0:
+install version 3.0.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.0.0
+   VERSION=v3.0.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libsha256/releases/download/$VERSION/libsha256.so -o /usr/local/lib/libsha256.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libsha256/$VERSION/include/sha256.h -o /usr/local/include/sha256.h
    ```
