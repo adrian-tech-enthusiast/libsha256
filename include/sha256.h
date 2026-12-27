@@ -48,7 +48,7 @@ struct sha256;
  * @return struct sha256*
  *   The hasher, which sha256_destroy() frees. NULL when the memory is missing.
  */
-struct sha256 *sha256_create(void);
+struct sha256* sha256_create(void);
 
 /**
  * Free a hasher.

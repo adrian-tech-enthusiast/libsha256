@@ -40,7 +40,7 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
@@ -185,7 +185,7 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 
 | Function | What it does |
 |---|---|
-| `struct sha256 *sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
+| `struct sha256* sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
 | `void sha256_destroy(struct sha256 *hasher)` | Frees a hasher; `NULL` does nothing. |
 | `int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
 | `int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, makes the hasher ready for another one, and returns 0. Returns 1 and writes nothing when a piece was refused, and when a pointer is `NULL`. |

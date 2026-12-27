@@ -406,7 +406,7 @@ static void sha256_reset(struct sha256 *hasher) {
 }
 
 /** {@inheritdoc} */
-struct sha256 *sha256_create(void) {
+struct sha256* sha256_create(void) {
   struct sha256 *hasher = allocator_allocate(1, sizeof(*hasher));
   if (hasher == NULL) {
     return NULL;
@@ -495,6 +495,9 @@ int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
     sha256_process_block(hasher, &data[taken]);
     taken += SHA256_BLOCK_SIZE;
   }
+
+  // Less than a block is left. When it is something, the hasher's block is empty and has
+  // room for all of it.
   (void)sha256_add_to_block(hasher, &data[taken], length - taken);
   return 0;
 }

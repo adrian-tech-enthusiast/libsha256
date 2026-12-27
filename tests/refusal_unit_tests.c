@@ -144,7 +144,7 @@ static int check_refused_piece(const struct refused_piece *piece) {
   memset(digest, UNTOUCHED, sizeof(digest));
   int final_status = sha256_final(hasher, digest);
   int is_untouched = is_digest_untouched(digest);
-  failures += unit_test_report(piece->name, final_status == 1 && is_untouched, "sha256_final() reports it, and writes nothing");
+  failures += unit_test_report(piece->name, final_status == 1 && is_untouched != 0, "sha256_final() reports it, and writes nothing");
   failures += check_abc(piece->name, hasher, 0);
   sha256_destroy(hasher);
   return failures;
