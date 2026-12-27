@@ -434,7 +434,7 @@ void sha256_destroy(struct sha256 *hasher) {
  *   1 when it can, otherwise 0.
  */
 static int sha256_piece_is_allowed(const struct sha256 *hasher, const uint8_t *data, size_t length) {
-  if (hasher->is_incomplete) {
+  if (hasher->is_incomplete != 0) {
     return 0;
   }
   if (data == NULL && length > 0) {
@@ -566,7 +566,7 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) 
   if (hasher == NULL || digest_out == NULL) {
     return 1;
   }
-  if (hasher->is_incomplete) {
+  if (hasher->is_incomplete != 0) {
     sha256_reset(hasher);
     return 1;
   }
