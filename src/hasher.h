@@ -1,34 +1,29 @@
 /**
- * @file sha256_hasher.h
+ * @file hasher.h
  * @brief What a hasher holds.
  *
  * Only the library's own files use it, and the tests that need a message which is too long
  * to be fed: they set its length by hand.
  */
 
-#ifndef SHA256_HASHER_H
-#define SHA256_HASHER_H
+#ifndef HASHER_H
+#define HASHER_H
 
 #include <stddef.h>
 #include <stdint.h>
 #include "../include/sha256.h"
-
-/**
- * The number of words in the hash value (FIPS 180-4, 5.3.3).
- */
-#define STATE_WORDS 8
+#include "block.h"
 
 /**
  * A hasher in the middle of a message.
  */
 struct sha256 {
-
   /**
-   * The hash value after the last full block, the standard's H.
+   * The hash value after the last full block, which the standard calls H (6.2.2).
    *
-   * @var uint32_t state[STATE_WORDS].
+   * @var uint32_t hash_value[HASH_WORDS].
    */
-  uint32_t state[STATE_WORDS];
+  uint32_t hash_value[HASH_WORDS];
 
   /**
    * The bytes that don't fill a block yet.
@@ -59,4 +54,4 @@ struct sha256 {
   int is_incomplete;
 };
 
-#endif // SHA256_HASHER_H
+#endif // HASHER_H

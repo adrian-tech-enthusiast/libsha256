@@ -27,7 +27,7 @@ together one by one, so the result is the same on every machine.
 |---|---|---|
 | [FIPS 180-4, Secure Hash Standard](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf) (NIST, 2015), sections 4.1.2 and 4.2.2 | the six functions and the 64 constants of SHA-256 | each block of 64 bytes |
 | the same, section 5.1.1 | the padding, with the length of the message at its end | `sha256_final()` |
-| the same, section 5.3.3 | the first state | `sha256_create()` |
+| the same, section 5.3.3 | the initial hash value | `sha256_create()` |
 | the same, section 6.2.2 | the computation, in the order of its four steps | `sha256_update()`, `sha256_final()` |
 | [NIST's example values for SHA-256](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf) | the digests of `abc` and of a message of 56 bytes, step by step | the tests |
 
@@ -40,7 +40,7 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
@@ -185,7 +185,7 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 
 | Function | What it does |
 |---|---|
-| `struct sha256 *sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
+| `struct sha256* sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
 | `void sha256_destroy(struct sha256 *hasher)` | Frees a hasher; `NULL` does nothing. |
 | `int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
 | `int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, makes the hasher ready for another one, and returns 0. Returns 1 and writes nothing when a piece was refused, and when a pointer is `NULL`. |
@@ -193,6 +193,24 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 
 The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and `SHA256_HEX_SIZE`
 (65).
+
+## How it is built
+
+| File | What it does |
+|---|---|
+| `hasher.c` | takes a message in pieces, cuts it into blocks, pads the last one, and gives the digest |
+| `block.c` | changes the hash value by one block, in the 64 rounds of the standard |
+| `hex.c` | writes a digest as a text |
+
+`hasher.c` calls `block.c`, and `hex.c` calls none of the two. `hasher.h` says what a hasher holds.
+
+**The way of a message:** `sha256_update()` collects its bytes in the hasher. Each time 64 of them
+are there, `block.c` changes the hash value by them. Whole blocks go to it directly, without a copy.
+`sha256_final()` adds the padding and the length of the message, sends the last block, and writes
+the hash value as the digest. `sha256_to_hex()` makes a text of it.
+
+`block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
+gives them, and each comment has the number of its section or formula.
 
 ## From version 2 to version 3
 

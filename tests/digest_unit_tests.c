@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <test.h>
-#include "../src/sha256_hasher.h"
+#include "../src/hasher.h"
 #include "digest_unit_tests.h"
 
 /**
