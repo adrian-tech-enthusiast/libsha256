@@ -64,8 +64,9 @@ void sha256_destroy(struct sha256 *hasher);
  * The pieces may have any size: the same bytes in the same order give the same digest,
  * however they are split. A piece without bytes changes nothing.
  *
- * A message without a refused piece is complete. So the hasher remembers a refusal: it
- * refuses every further piece of this message too, and sha256_final() gives no digest.
+ * Without the refused piece, the digest would be that of another message. So the hasher
+ * remembers a refusal: it refuses every further piece of this message too, and
+ * sha256_final() gives no digest.
  *
  * @param struct sha256 *hasher
  *   The hasher.

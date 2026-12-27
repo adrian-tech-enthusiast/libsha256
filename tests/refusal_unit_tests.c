@@ -197,23 +197,6 @@ static int check_null(void) {
   return failures;
 }
 
-/**
- * Check sha256_to_hex() without a digest, and without a place for the text.
- *
- * @return int
- *   The number of failed checks.
- */
-static int check_hex_null(void) {
-  const uint8_t digest[SHA256_DIGEST_SIZE] = {0};
-  char hex[SHA256_HEX_SIZE] = "untouched";
-  int no_digest = sha256_to_hex(NULL, hex);
-  int no_place = sha256_to_hex(digest, NULL);
-  int difference = strcmp(hex, "untouched");
-  int failures = unit_test_report("sha256_to_hex()", no_digest == 1 && difference == 0, "it refuses to work without a digest, and writes nothing");
-  failures += unit_test_report("sha256_to_hex()", no_place == 1, "it refuses to work without a place for the text");
-  return failures;
-}
-
 /** {@inheritdoc} */
 int run_refusal_unit_tests(void) {
   int failures = 0;
@@ -222,6 +205,5 @@ int run_refusal_unit_tests(void) {
   }
   failures += check_longest_message();
   failures += check_null();
-  failures += check_hex_null();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

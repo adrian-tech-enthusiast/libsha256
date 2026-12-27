@@ -3,51 +3,33 @@
  * @brief The unit tests of libsha256.
  */
 
-#include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
-#include <allocator.h>
-#include <allocator_counter.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
+#include "digest_unit_tests.h"
+#include "hex_unit_tests.h"
 #include "refusal_unit_tests.h"
-#include "sha256_unit_tests.h"
+#include "test_memory.h"
 
 /**
- * Room for the name of a check: its text, and two numbers of up to 20 digits.
- */
-#define MAIN_NAME_SIZE 80
-
-/**
- * Runs all tests, and checks after each group that no block is left.
+ * Run every group. A group that leaves a block of memory fails.
  *
  * @return int
- *   EXIT_SUCCESS when every test passed, otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
  */
 int main(void) {
-  // The counter stands before malloc(), and has to stay as long as the program
-  // uses memory.
-  static struct allocator_counter counter;
-  if (allocator_counter_start(&counter, NULL) != 0) {
-    return unit_test_report("allocator_counter_start()", 0, "the counter could not be started");
+  if (test_memory_start() != 0) {
+    (void)unit_test_report("the counter", 0, "it stands before malloc()");
+    return EXIT_FAILURE;
   }
-  const struct allocator counting_allocator = allocator_counter_functions(&counter);
-  if (allocator_set(&counting_allocator) != 0) {
-    return unit_test_report("allocator_set()", 0, "the counter could not be set as the allocator");
-  }
-
-  int (*groups[])(void) = {
-    run_sha256_unit_tests,
-    run_refusal_unit_tests
+  static const struct unit_test_group groups[] = {
+    {"the digests", run_digest_unit_tests},
+    {"the text of a digest", run_hex_unit_tests},
+    {"the refusals", run_refusal_unit_tests},
+    {"missing memory", run_allocation_unit_tests},
   };
-  for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
-    const int status = groups[i]();
-    const size_t block_count = allocator_counter_blocks(&counter);
-    char name[MAIN_NAME_SIZE];
-    snprintf(name, sizeof(name), "%zu blocks are left after test group %zu", block_count, i + 1);
-    const int left = unit_test_report("allocator_counter_blocks()", block_count == 0, name);
-    if ((status != EXIT_SUCCESS) || (left != 0)) {
-      return EXIT_FAILURE;
-    }
-  }
-  return run_allocation_unit_tests(&counter);
+  size_t group_count = sizeof(groups) / sizeof(groups[0]);
+  const struct allocator_counter *counter = test_memory_counter();
+  return unit_test_run_groups(groups, group_count, test_memory_blocks, counter);
 }

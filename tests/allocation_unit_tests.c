@@ -4,38 +4,49 @@
  */
 
 #include <stddef.h>
-#include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "../include/sha256.h"
 #include "allocation_unit_tests.h"
+#include "test_memory.h"
 
 /**
- * Room for the name of a check: its text, and two numbers of up to 20 digits.
+ * The most rounds of the job below, which is more than its requests.
  */
-#define NAME_SIZE 96
+#define MOST_ROUNDS 10
+
+/**
+ * Hash two messages with one hasher.
+ *
+ * @param void *context
+ *   Nothing.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result hash_twice(void *context) {
+  (void)context;
+  struct sha256 *hasher = sha256_create();
+  if (hasher == NULL) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  const uint8_t message[] = {'a', 'b', 'c'};
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  int status = sha256_update(hasher, message, sizeof(message));
+  status += sha256_final(hasher, digest);
+  status += sha256_update(hasher, message, sizeof(message));
+  status += sha256_final(hasher, digest);
+  sha256_destroy(hasher);
+  return (status == 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+}
 
 /** {@inheritdoc} */
-int run_allocation_unit_tests(struct allocator_counter *counter) {
-  int failures = 0;
-
-  // With enough memory: one call and one block, which goes back.
-  const size_t earlier_call_count = allocator_counter_calls(counter);
-  struct sha256 *hasher = sha256_create();
-  const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  const size_t block_count = allocator_counter_blocks(counter);
-  sha256_destroy(hasher);
-  const size_t left_count = allocator_counter_blocks(counter);
-  char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "it takes 1 call and 1 block (%zu and %zu)", call_count, block_count);
-  failures += unit_test_report("sha256_create()", (call_count == 1) && (block_count == 1), name);
-  failures += unit_test_report("sha256_destroy()", left_count == 0, "it gives the block back");
-
-  // Without memory there is no hasher, and destroying nothing does nothing.
-  allocator_counter_fail_once(counter, 1);
-  hasher = sha256_create();
-  allocator_counter_fail_none(counter);
-  failures += unit_test_report("sha256_create()", hasher == NULL, "it gives NULL without memory");
-  sha256_destroy(hasher);
+int run_allocation_unit_tests(void) {
+  struct allocator_counter *counter = test_memory_counter();
+  const struct allocator_counter_report report = allocator_counter_fail_each(counter, hash_twice, NULL, MOST_ROUNDS);
+  int failures = unit_test_report("a hasher and two messages", report.failed_count == 1, "they ask for memory once");
+  failures += unit_test_report("sha256_create()", report.wrong_count == 0, "it gives NULL without memory, and no block is left");
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

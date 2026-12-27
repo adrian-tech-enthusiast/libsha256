@@ -1,0 +1,271 @@
+/**
+ * @file digest_unit_tests.c
+ * @brief The unit tests of the digests.
+ *
+ * Every expected digest comes from the hashlib of Python, and those of NIST's messages
+ * from NIST too. One test needs a message that nobody can feed, so it sets the length of
+ * the hasher by hand, with the header of `src/`.
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <test.h>
+#include "../src/sha256_hasher.h"
+#include "digest_unit_tests.h"
+
+/**
+ * Room for the name of a check.
+ */
+#define NAME_SIZE 256
+
+/**
+ * The largest number of times that a message repeats its text.
+ */
+#define MOST_REPEATS 1000000
+
+/**
+ * The longest message of the test that hashes one of each length: three blocks and some
+ * bytes.
+ */
+#define LONGEST_SHORT_MESSAGE 200
+
+/**
+ * A message and its digest.
+ */
+struct digest_case {
+  /**
+   * What the message is, for the line of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The text that it repeats.
+   *
+   * @var const char *text.
+   */
+  const char *text;
+
+  /**
+   * How often.
+   *
+   * @var size_t repeat_count.
+   */
+  size_t repeat_count;
+
+  /**
+   * The digest as a text.
+   *
+   * @var const char *expected.
+   */
+  const char *expected;
+};
+
+/**
+ * The messages. "abc" and the one of 56 bytes are the examples of NIST. The others have
+ * the lengths where the padding and the blocks change: with 55 bytes, the length still
+ * fits into the same block, and a block has 64.
+ *
+ * @see https://csrc.nist.gov/projects/cryptographic-standards-and-guidelines/example-values
+ */
+static const struct digest_case digest_cases[] = {
+  {"the message without bytes", "a", 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+  {"abc", "abc", 1, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+  {"the 56 bytes of NIST", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 1, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"},
+  {"one byte", "a", 1, "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
+  {"55 bytes", "a", 55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"},
+  {"56 bytes", "a", 56, "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"},
+  {"63 bytes", "a", 63, "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34"},
+  {"64 bytes", "a", 64, "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"},
+  {"65 bytes", "a", 65, "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0"},
+  {"a million bytes", "a", MOST_REPEATS, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"},
+};
+
+/**
+ * The sizes of the pieces in which each message is given: one byte, less than a block, a
+ * block, more than a block, and what a program reads from a file at once.
+ */
+static const size_t piece_sizes[] = {1, 7, 64, 100, 4096};
+
+/**
+ * Write a message.
+ *
+ * @param const struct digest_case *answer
+ *   The message.
+ * @param uint8_t *message_out
+ *   Receives its bytes.
+ *
+ * @return size_t
+ *   Their number.
+ */
+static size_t write_message(const struct digest_case *answer, uint8_t *message_out) {
+  size_t text_length = strlen(answer->text);
+  size_t length = text_length * answer->repeat_count;
+  for (size_t i = 0; i < length; i++) {
+    message_out[i] = (uint8_t)answer->text[i % text_length];
+  }
+  return length;
+}
+
+/**
+ * Give a message to a hasher in pieces of one size, and finish it.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher.
+ * @param const uint8_t *message
+ *   The message.
+ * @param size_t length
+ *   Its number of bytes.
+ * @param size_t piece_size
+ *   The size of the pieces; the last one may be smaller.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the digest as a text.
+ *
+ * @return int
+ *   0 on success, otherwise the number of calls that failed.
+ */
+static int hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]) {
+  int status = 0;
+  for (size_t place = 0; place < length; place += piece_size) {
+    size_t left_count = length - place;
+    size_t size = (left_count < piece_size) ? left_count : piece_size;
+    status += sha256_update(hasher, message + place, size);
+  }
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  status += sha256_final(hasher, digest);
+  status += sha256_to_hex(digest, hex_out);
+  return status;
+}
+
+/**
+ * Check the digest of a message, whole and in pieces of every size.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher, which has finished the messages before.
+ * @param const struct digest_case *answer
+ *   The message.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_digest(struct sha256 *hasher, const struct digest_case *answer) {
+  static uint8_t message[MOST_REPEATS];
+  size_t length = write_message(answer, message);
+  char hex[SHA256_HEX_SIZE] = "";
+  int status = hash_in_pieces(hasher, message, length, MOST_REPEATS, hex);
+  int failures = unit_test_report(answer->name, status == 0, "the message is hashed at once");
+  failures += unit_test_text(answer->name, hex, answer->expected);
+  for (size_t i = 0; i < sizeof(piece_sizes) / sizeof(piece_sizes[0]); i++) {
+    status = hash_in_pieces(hasher, message, length, piece_sizes[i], hex);
+    int difference = strcmp(hex, answer->expected);
+    char name[NAME_SIZE];
+    snprintf(name, sizeof(name), "pieces of %zu bytes give the same digest", piece_sizes[i]);
+    failures += unit_test_report(answer->name, status == 0 && difference == 0, name);
+  }
+  return failures;
+}
+
+/**
+ * Check every message of the table with one hasher.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_digests(void) {
+  struct sha256 *hasher = sha256_create();
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(digest_cases) / sizeof(digest_cases[0]); i++) {
+    failures += check_digest(hasher, &digest_cases[i]);
+  }
+  sha256_destroy(hasher);
+  return failures;
+}
+
+/**
+ * Check one message of each length up to LONGEST_SHORT_MESSAGE. A second hasher takes
+ * their digests, so one digest stands for all.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_every_length(void) {
+  uint8_t message[LONGEST_SHORT_MESSAGE];
+  memset(message, 'a', sizeof(message));
+  struct sha256 *hasher = sha256_create();
+  struct sha256 *collector = sha256_create();
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  int status = 0;
+  for (size_t length = 0; length <= LONGEST_SHORT_MESSAGE; length++) {
+    status += sha256_update(hasher, message, length);
+    status += sha256_final(hasher, digest);
+    status += sha256_update(collector, digest, sizeof(digest));
+  }
+  char hex[SHA256_HEX_SIZE] = "";
+  status += sha256_final(collector, digest);
+  status += sha256_to_hex(digest, hex);
+  sha256_destroy(hasher);
+  sha256_destroy(collector);
+  int difference = strcmp(hex, "1be2d7d291484baf4c78d463a65b40a26c255b1946e5205eac8edad606a76fdd");
+  return unit_test_report("one message of each length from 0 to 200 bytes", status == 0 && difference == 0, "all digests are right");
+}
+
+/**
+ * Check that sha256_final() right behind another one gives the digest of the message
+ * without bytes, and that a piece without bytes changes nothing.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_no_bytes(void) {
+  const uint8_t bytes[] = {'a', 'b', 'c'};
+  struct sha256 *hasher = sha256_create();
+  int status = sha256_update(hasher, bytes, 1);
+  status += sha256_update(hasher, NULL, 0);
+  status += sha256_update(hasher, bytes, 0);
+  char hex[SHA256_HEX_SIZE] = "";
+  status += hash_in_pieces(hasher, bytes + 1, 2, 2, hex);
+  int difference = strcmp(hex, digest_cases[1].expected);
+  int failures = unit_test_report("sha256_update()", status == 0 && difference == 0, "a piece without bytes changes nothing");
+
+  status = hash_in_pieces(hasher, NULL, 0, 1, hex);
+  difference = strcmp(hex, digest_cases[0].expected);
+  failures += unit_test_report("sha256_final()", status == 0 && difference == 0, "a second call gives the digest of the message without bytes");
+  sha256_destroy(hasher);
+  return failures;
+}
+
+/**
+ * Check the length in the last block, all 64 bits of it.
+ *
+ * A message that needs the upper 32 bits has 512 MiB or more. So the length is set by
+ * hand, to whole blocks, as if they had left the hash value as it was. The expected digest
+ * comes from a program of its own, written from the standard.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_long_length(void) {
+  struct sha256 *hasher = sha256_create();
+  if (hasher == NULL) {
+    return unit_test_report("sha256_create()", 0, "it gives a hasher for the long message");
+  }
+  hasher->total_length = UINT64_C(0x0123456789abcdc0);
+  char hex[SHA256_HEX_SIZE] = "";
+  int status = hash_in_pieces(hasher, NULL, 0, 1, hex);
+  sha256_destroy(hasher);
+  int difference = strcmp(hex, "14e29f5f71049569fe4c2dfbbd0aa6d24571afff9d5533b9781eebad8b9c114f");
+  return unit_test_report("sha256_final()", status == 0 && difference == 0, "it hashes all 64 bits of the length");
+}
+
+/** {@inheritdoc} */
+int run_digest_unit_tests(void) {
+  int failures = check_digests();
+  failures += check_every_length();
+  failures += check_no_bytes();
+  failures += check_long_length();
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
