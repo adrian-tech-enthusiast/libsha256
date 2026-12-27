@@ -1,3 +1,8 @@
+/**
+ * @file allocation_unit_tests.c
+ * @brief The unit tests of what happens when the memory is missing.
+ */
+
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>

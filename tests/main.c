@@ -1,9 +1,15 @@
+/**
+ * @file main.c
+ * @brief The unit tests of libsha256.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
 #include <allocator_counter.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
+#include "refusal_unit_tests.h"
 #include "sha256_unit_tests.h"
 
 /**
@@ -30,7 +36,8 @@ int main(void) {
   }
 
   int (*groups[])(void) = {
-    run_sha256_unit_tests
+    run_sha256_unit_tests,
+    run_refusal_unit_tests
   };
   for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
     const int status = groups[i]();

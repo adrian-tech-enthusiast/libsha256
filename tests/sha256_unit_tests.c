@@ -5,7 +5,8 @@
  * They check the hasher against FIPS 180-4 and NIST's example values: the known
  * answers, the boundary lengths around the padding's and the block's edges, the
  * chunked path a file read takes, the reset after final, the initial state, and
- * the NULL and degenerate cases.
+ * an update without bytes. Some of them look into the hasher, so they include the header
+ * of `src/`.
  */
 
 #include <stdint.h>
@@ -14,7 +15,7 @@
 #include <string.h>
 #include <allocator.h>
 #include <test.h>
-#include "../include/sha256.h"
+#include "../src/sha256_hasher.h"
 #include "sha256_unit_tests.h"
 
 /**
@@ -326,7 +327,7 @@ static int check_boundary_lengths(void) {
 static int check_initial_state(void) {
   // The eight initial hash values (FIPS 180-4, 5.3.3), restated here as the
   // test's own reference.
-  static const uint32_t expected_state[SHA256_STATE_WORDS] = {
+  static const uint32_t expected_state[STATE_WORDS] = {
     UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372),
     UINT32_C(0xa54ff53a), UINT32_C(0x510e527f), UINT32_C(0x9b05688c),
     UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19),
@@ -339,7 +340,7 @@ static int check_initial_state(void) {
 
   // The state words and the empty block, the zero total.
   int state_ok = 1;
-  for (size_t i = 0; i < SHA256_STATE_WORDS; i++) {
+  for (size_t i = 0; i < STATE_WORDS; i++) {
     if (ctx->state[i] != expected_state[i]) {
       state_ok = 0;
     }
@@ -474,115 +475,21 @@ static int check_final_resets(void) {
 }
 
 /**
- * Whether the NULL cases all gave an error: the four statuses of the calls
- * on a NULL context, NULL data and a NULL digest.
- *
- * @param int null_context_update
- *   The status of the update on a NULL context.
- * @param int null_data_update
- *   The status of the update with NULL data and bytes.
- * @param int null_context_final
- *   The status of the final on a NULL context.
- * @param int null_digest_final
- *   The status of the final with a NULL digest.
+ * Check that an update without bytes changes nothing.
  *
  * @return int
- *   1 when every status is 1, otherwise 0.
+ *   0 when the check passed, otherwise 1.
  */
-static int null_cases_gave_an_error(int null_context_update, int null_data_update, int null_context_final, int null_digest_final) {
-  if ((null_context_update == 1) && (null_data_update == 1) && (null_context_final == 1) && (null_digest_final == 1)) {
-    return 1;
-  }
-  return 0;
-}
-
-/**
- * Check the NULL and degenerate cases: update and final report the error on
- * a NULL context, NULL data with bytes or a NULL digest; destroy and to_hex
- * do nothing on NULL; and a zero-length update succeeds and changes nothing.
- *
- * Prints one line per case.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_null(void) {
-  int failures = 0;
-
-  // The hasher for the cases that need one.
-  struct sha256 *ctx = sha256_create();
-  if (ctx == NULL) {
-    return unit_test_report("sha256_create()", 0, "a hasher for the NULL cases could not be created");
-  }
+static int check_empty_update(void) {
+  struct sha256 *hasher = sha256_create();
   uint8_t digest[SHA256_DIGEST_SIZE];
-  char hex[SHA256_HEX_SIZE];
-
-  // The errors: a NULL context, NULL data with bytes, a NULL digest.
-  int null_context_update = sha256_update(NULL, (const uint8_t *) "abc", 3);
-  int null_data_update = sha256_update(ctx, NULL, 3);
-  int null_context_final = sha256_final(NULL, digest);
-  int null_digest_final = sha256_final(ctx, NULL);
-
-  // The no-ops: destroy and to_hex do nothing on NULL.
-  sha256_destroy(NULL);
-  sha256_to_hex(NULL, hex);
-  sha256_to_hex(digest, NULL);
-
-  int all_refused = null_cases_gave_an_error(null_context_update, null_data_update, null_context_final, null_digest_final);
-  failures += unit_test_report("sha256_update() and sha256_final()", all_refused, "a NULL hasher, NULL data and a NULL digest give an error");
-
-  // A zero-length update succeeds and changes nothing: "abc" fed after it
-  // still gives the known digest, through this very hasher.
-  int empty_update = sha256_update(ctx, NULL, 0);
-  int abc_update = sha256_update(ctx, (const uint8_t *) "abc", 3);
-  int final_status = sha256_final(ctx, digest);
-  sha256_destroy(ctx);
-  if ((empty_update != 0) || (abc_update != 0) || (final_status != 0)) {
-    failures += unit_test_report("sha256_update()", 0, "a step after the update without bytes failed");
-    return failures;
-  }
-  sha256_to_hex(digest, hex);
-  int difference = strcmp(hex, abc_hex);
-  failures += unit_test_report("sha256_update()", difference == 0, "an update without bytes changes nothing");
-  return failures;
-}
-
-/**
- * Check the longest message: 2^64 - 1 bits (FIPS 180-4, 1), so 2^61 - 1 whole
- * bytes. Nobody can feed that many, so the check sets the hasher's total to one
- * byte below the limit.
- *
- * An update that goes over the limit must give an error and change nothing; the
- * last byte before it must still fit.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_longest_message(void) {
-  const uint64_t longest_length = UINT64_MAX / 8;
-  const uint8_t bytes[] = {'a', 'b'};
-  struct sha256 *ctx = sha256_create();
-  if (ctx == NULL) {
-    return unit_test_report("sha256_create()", 0, "a hasher for the longest message could not be created");
-  }
-  ctx->total_length = longest_length - 1;
-
-  // Two bytes are one too many: nothing may be taken.
-  int two_bytes = sha256_update(ctx, bytes, 2);
-  int unchanged = ((ctx->total_length == longest_length - 1) && (ctx->block_length == 0));
-
-  // One byte fits, and then only an update without bytes.
-  int last_byte = sha256_update(ctx, bytes, 1);
-  int one_more = sha256_update(ctx, bytes, 1);
-  int no_byte = sha256_update(ctx, bytes, 0);
-  int full = ((ctx->total_length == longest_length) && (ctx->block_length == 1));
-  sha256_destroy(ctx);
-
-  int failures = 0;
-  failures += unit_test_report("sha256_update()", (two_bytes == 1) && (unchanged != 0), "a second byte after 2^64 - 1 bits is refused with the first one, and nothing changes");
-  failures += unit_test_report("sha256_update()", (last_byte == 0) && (no_byte == 0), "the last byte of the longest message fits, and then an update without bytes");
-  failures += unit_test_report("sha256_update()", (one_more == 1) && (full != 0), "a byte after the longest message is refused, and nothing changes");
-  return failures;
+  char hex[SHA256_HEX_SIZE] = "";
+  int status = sha256_update(hasher, NULL, 0);
+  status += sha256_update(hasher, (const uint8_t *)"abc", 3);
+  status += sha256_final(hasher, digest);
+  status += sha256_to_hex(digest, hex);
+  sha256_destroy(hasher);
+  return check_digest("sha256_update()", "an update without bytes changes nothing", status, hex, abc_hex);
 }
 
 /**
@@ -636,6 +543,31 @@ static int check_hex_text(void) {
   return unit_test_report("sha256_to_hex()", difference == 0, "64 digits and a zero byte");
 }
 
+/**
+ * Check a text that is written over its own digest, wherever the digest lies: from right
+ * before the text to right behind it.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_hex_over_digest(void) {
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  for (size_t i = 0; i < SHA256_DIGEST_SIZE; i++) {
+    digest[i] = (uint8_t)(8 * i + 7);
+  }
+  char expected[SHA256_HEX_SIZE];
+  int failed_count = sha256_to_hex(digest, expected);
+  for (size_t place = 0; place <= SHA256_DIGEST_SIZE + SHA256_HEX_SIZE; place++) {
+    char memory[SHA256_DIGEST_SIZE + SHA256_HEX_SIZE + SHA256_DIGEST_SIZE] = "";
+    memcpy(memory + place, digest, sizeof(digest));
+    char *hex = memory + SHA256_DIGEST_SIZE;
+    int status = sha256_to_hex((const uint8_t *)memory + place, hex);
+    int difference = memcmp(hex, expected, sizeof(expected));
+    failed_count += (status == 0 && difference == 0) ? 0 : 1;
+  }
+  return unit_test_report("sha256_to_hex()", failed_count == 0, "the text may be written over its digest");
+}
+
 /** {@inheritdoc} */
 int run_sha256_unit_tests(void) {
   int failures = 0;
@@ -650,15 +582,15 @@ int run_sha256_unit_tests(void) {
   failures += check_long_message();
   failures += check_final_resets();
 
-  // The NULL and degenerate cases.
-  failures += check_null();
+  // An update without bytes.
+  failures += check_empty_update();
 
-  // The end of what the standard allows.
-  failures += check_longest_message();
+  // The length of a long message.
   failures += check_length_of_a_long_message();
 
   // The digest as a text.
   failures += check_hex_text();
+  failures += check_hex_over_digest();
 
   if (failures == 0) {
     return EXIT_SUCCESS;

@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <allocator.h>
-#include "../include/sha256.h"
+#include "sha256_hasher.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -37,7 +37,7 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 b
  * the fractional parts of the square roots of the first eight primes
  * (2, 3, 5, 7, 11, 13, 17, 19).
  */
-static const uint32_t initial_hash_values[SHA256_STATE_WORDS] = {
+static const uint32_t initial_hash_values[STATE_WORDS] = {
   UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372),
   UINT32_C(0xa54ff53a), UINT32_C(0x510e527f), UINT32_C(0x9b05688c),
   UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19),
@@ -392,7 +392,8 @@ static void sha256_process_block(struct sha256 *hasher, const uint8_t block[SHA2
 }
 
 /**
- * Bring a hasher to the start of a message: the initial hash value (5.3.3), and no bytes.
+ * Bring a hasher to the start of a message: the initial hash value (5.3.3), no bytes, and
+ * no refusal.
  *
  * @param struct sha256 *hasher
  *   The hasher.
@@ -401,6 +402,7 @@ static void sha256_reset(struct sha256 *hasher) {
   memcpy(hasher->state, initial_hash_values, sizeof(hasher->state));
   hasher->block_length = 0;
   hasher->total_length = 0;
+  hasher->is_incomplete = 0;
 }
 
 /** {@inheritdoc} */
@@ -414,15 +416,15 @@ struct sha256 *sha256_create(void) {
 }
 
 /** {@inheritdoc} */
-void sha256_destroy(struct sha256 *ctx) {
-  allocator_free(ctx);
+void sha256_destroy(struct sha256 *hasher) {
+  allocator_free(hasher);
 }
 
 /**
- * Tell whether the hasher can take the next bytes.
+ * Tell whether a hasher can take a piece of its message.
  *
  * @param const struct sha256 *hasher
- *   The hasher, or NULL.
+ *   The hasher.
  * @param const uint8_t *data
  *   The bytes, or NULL.
  * @param size_t length
@@ -431,8 +433,8 @@ void sha256_destroy(struct sha256 *ctx) {
  * @return int
  *   1 when it can, otherwise 0.
  */
-static int sha256_update_is_allowed(const struct sha256 *hasher, const uint8_t *data, size_t length) {
-  if (hasher == NULL) {
+static int sha256_piece_is_allowed(const struct sha256 *hasher, const uint8_t *data, size_t length) {
+  if (hasher->is_incomplete) {
     return 0;
   }
   if (data == NULL && length > 0) {
@@ -472,8 +474,12 @@ static size_t sha256_add_to_block(struct sha256 *hasher, const uint8_t *data, si
 }
 
 /** {@inheritdoc} */
-int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length) {
-  if (!sha256_update_is_allowed(ctx, data, length)) {
+int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
+  if (hasher == NULL) {
+    return 1;
+  }
+  if (!sha256_piece_is_allowed(hasher, data, length)) {
+    hasher->is_incomplete = 1;
     return 1;
   }
 
@@ -481,15 +487,15 @@ int sha256_update(struct sha256 *ctx, const uint8_t *data, size_t length) {
   if (length == 0) {
     return 0;
   }
-  ctx->total_length += length;
-  size_t taken = sha256_add_to_block(ctx, data, length);
+  hasher->total_length += length;
+  size_t taken = sha256_add_to_block(hasher, data, length);
 
   // Whole blocks don't have to be copied.
   while (length - taken >= SHA256_BLOCK_SIZE) {
-    sha256_process_block(ctx, &data[taken]);
+    sha256_process_block(hasher, &data[taken]);
     taken += SHA256_BLOCK_SIZE;
   }
-  (void)sha256_add_to_block(ctx, &data[taken], length - taken);
+  (void)sha256_add_to_block(hasher, &data[taken], length - taken);
   return 0;
 }
 
@@ -550,34 +556,43 @@ static void sha256_write_bit_length(struct sha256 *hasher) {
  *   Receives the digest.
  */
 static void sha256_write_digest(const struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
-  for (size_t i = 0; i < SHA256_STATE_WORDS; i++) {
+  for (size_t i = 0; i < STATE_WORDS; i++) {
     write_word(&digest_out[i * sizeof(uint32_t)], hasher->state[i]);
   }
 }
 
 /** {@inheritdoc} */
-int sha256_final(struct sha256 *ctx, uint8_t digest[SHA256_DIGEST_SIZE]) {
-  if (ctx == NULL || digest == NULL) {
+int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+  if (hasher == NULL || digest_out == NULL) {
     return 1;
   }
-  sha256_pad(ctx);
-  sha256_write_bit_length(ctx);
-  sha256_process_block(ctx, ctx->block);
-  sha256_write_digest(ctx, digest);
-  sha256_reset(ctx);
+  if (hasher->is_incomplete) {
+    sha256_reset(hasher);
+    return 1;
+  }
+  sha256_pad(hasher);
+  sha256_write_bit_length(hasher);
+  sha256_process_block(hasher, hasher->block);
+  sha256_write_digest(hasher, digest_out);
+  sha256_reset(hasher);
   return 0;
 }
 
 /** {@inheritdoc} */
-void sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex[SHA256_HEX_SIZE]) {
-  if (digest == NULL || hex == NULL) {
-    return;
+int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]) {
+  if (digest == NULL || hex_out == NULL) {
+    return 1;
   }
+
+  // The text may be written over the digest, so the digest is read first.
+  uint8_t bytes[SHA256_DIGEST_SIZE];
+  memcpy(bytes, digest, sizeof(bytes));
   for (size_t i = 0; i < SHA256_DIGEST_SIZE; i++) {
-    unsigned upper_half = digest[i] >> 4;
-    unsigned lower_half = digest[i] & 0x0F;
-    hex[2 * i] = hex_digits[upper_half];
-    hex[2 * i + 1] = hex_digits[lower_half];
+    unsigned upper_half = bytes[i] >> 4;
+    unsigned lower_half = bytes[i] & 0x0F;
+    hex_out[2 * i] = hex_digits[upper_half];
+    hex_out[2 * i + 1] = hex_digits[lower_half];
   }
-  hex[2 * SHA256_DIGEST_SIZE] = '\0';
+  hex_out[2 * SHA256_DIGEST_SIZE] = '\0';
+  return 0;
 }
