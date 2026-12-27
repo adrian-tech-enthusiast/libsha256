@@ -4,9 +4,9 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libsha256/actions/workflows/unit-tests.yml) |
 
-A C library that computes SHA-256 as the Secure Hash Standard defines it
-([FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)). It hashes a message of
-up to 2^64 - 1 bits to 32 bytes, so you can check that a file is the one you expect. The bytes are put
+A C library that computes SHA-256 as the Secure Hash Standard defines it ([FIPS
+180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)). It hashes a message of up to
+2^64 - 1 bits to 32 bytes, so you can check that a file is the one you expect. The bytes are put
 together one by one, so the result is the same on every machine.
 
 ## Features
@@ -31,8 +31,8 @@ together one by one, so the result is the same on every machine.
 | the same, section 6.2.2 | the computation, in the order of its four steps | `sha256_update()`, `sha256_final()` |
 | [NIST's example values for SHA-256](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf) | the digests of `abc` and of a message of 56 bytes, step by step | the tests |
 
-The library has SHA-256 alone, and none of the standard's other six algorithms. It takes whole bytes,
-and the standard also allows a message that ends in the middle of one.
+The library has SHA-256 alone, and none of the standard's other six algorithms. It takes whole
+bytes, and the standard also allows a message that ends in the middle of one.
 
 ## Requirements
 
@@ -63,9 +63,15 @@ install version 2.0.1:
    ldconfig -p | grep libsha256.so
    ```
 
-To put the library into your program instead, link `libsha256.a` from the same release, and
-`liballocator.a` after it. To build both yourself, clone the repository and run
-`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
+To put the library into your program instead, download `libsha256.a` from the same release, and
+`liballocator.a` from the one of liballocator, and link them in this order:
+
+```bash
+gcc -o my_program my_program.c libsha256.a liballocator.a
+```
+
+To build both yourself, clone the repository and run `.github/build.sh install`, which writes to
+`/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -91,14 +97,14 @@ int main(void) {
   uint8_t digest[SHA256_DIGEST_SIZE];
   int final_status = sha256_final(hasher, digest);
   sha256_destroy(hasher);
-  if ((update_status != 0) || (final_status != 0)) {
+  if (update_status != 0 || final_status != 0) {
     fprintf(stderr, "Error: Could not hash the message.\n");
     return EXIT_FAILURE;
   }
 
-  // The hex string: the digest that NIST publishes for "abc".
+  // The digest as a text. The call fails only when a pointer is NULL.
   char hex[SHA256_HEX_SIZE];
-  sha256_to_hex(digest, hex);
+  (void)sha256_to_hex(digest, hex);
   printf("%s\n", hex);
 
   return EXIT_SUCCESS;
@@ -145,16 +151,18 @@ int main(void) {
   int read_failed = ferror(stream);
   fclose(stream);
 
-  // Take the digest, free the hasher and print the hex string.
+  // Take the digest and free the hasher.
   uint8_t digest[SHA256_DIGEST_SIZE];
   int final_status = sha256_final(hasher, digest);
   sha256_destroy(hasher);
-  if ((read_failed != 0) || (final_status != 0)) {
+  if (read_failed != 0 || final_status != 0) {
     fprintf(stderr, "Error: Could not hash the file.\n");
     return EXIT_FAILURE;
   }
+
+  // The digest as a text. The call fails only when a pointer is NULL.
   char hex[SHA256_HEX_SIZE];
-  sha256_to_hex(digest, hex);
+  (void)sha256_to_hex(digest, hex);
   printf("%s\n", hex);
 
   return EXIT_SUCCESS;
@@ -185,6 +193,18 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 
 The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and `SHA256_HEX_SIZE`
 (65).
+
+## From version 2 to version 3
+
+The digest of a message is the same as before.
+
+| Version 2 | Version 3 |
+|---|---|
+| The fields of `struct sha256` were public, and a hasher could stand on the stack | `sha256_create()` makes every hasher; the compiler reports each other use |
+| After a refused piece, `sha256_update()` took the next ones, and `sha256_final()` gave a digest without the refused piece and returned 0 | Both return 1, and there is no digest: look at the status of `sha256_final()` |
+| `sha256_to_hex()` returned nothing | It returns 0, or 1 when a pointer is `NULL`; old calls still compile |
+| `sha256_to_hex()` with one buffer for the digest and the text wrote a wrong text | The text is right |
+| `SHA256_STATE_WORDS` was in the header | It isn't any more; the compiler reports each use |
 
 ## Contributing
 

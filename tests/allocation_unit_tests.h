@@ -6,17 +6,12 @@
 #ifndef ALLOCATION_UNIT_TESTS_H
 #define ALLOCATION_UNIT_TESTS_H
 
-#include <allocator_counter.h>
-
 /**
- * Creates and frees a hasher, and lets its one allocation fail.
- *
- * @param struct allocator_counter *counter
- *   The counter that the program has set as its allocator. It has no block now.
+ * Run the unit tests of what happens when the memory is missing.
  *
  * @return int
- *   EXIT_SUCCESS when every test passed, otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
  */
-int run_allocation_unit_tests(struct allocator_counter *counter);
+int run_allocation_unit_tests(void);
 
 #endif // ALLOCATION_UNIT_TESTS_H
