@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <test.h>
-#include "../src/sha256_hasher.h"
+#include "../src/hasher.h"
 #include "refusal_unit_tests.h"
 
 /**
