@@ -31,3 +31,17 @@ int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_
   hex_out[2 * SHA256_DIGEST_SIZE] = '\0';
   return 0;
 }
+
+/** {@inheritdoc} */
+int sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE]) {
+  // Without a place for the text the message has to stay, so it isn't finished.
+  if (hex_out == NULL) {
+    return 1;
+  }
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  int final_status = sha256_final(hasher, digest);
+  if (final_status != 0) {
+    return 1;
+  }
+  return sha256_to_hex(digest, hex_out);
+}

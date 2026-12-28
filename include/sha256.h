@@ -3,8 +3,8 @@
  * @brief SHA-256, written from scratch to FIPS 180-4.
  *
  * A hasher takes the bytes of a message in pieces of any size, and gives a digest of 32
- * bytes. sha256_to_hex() writes the digest as a text. The result doesn't depend on the
- * byte order of the machine.
+ * bytes. sha256_final_hex() gives it as a text. The result doesn't depend on the byte
+ * order of the machine.
  *
  * The usual order of the calls is sha256_create(), sha256_update() for each piece,
  * sha256_final(), and sha256_destroy(). After sha256_final(), the same hasher can take
@@ -114,5 +114,20 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]);
  *   0 on success. 1 when one of the two is NULL; nothing is written then.
  */
 int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]);
+
+/**
+ * Finish the message and write its digest as a text: sha256_final() and sha256_to_hex() in
+ * one call, for a program that has no use for the 32 bytes.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher. Afterwards it is as sha256_final() leaves it: ready for another message.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte.
+ *
+ * @return int
+ *   0 on success. 1 when a piece was refused. 1 also when one of the two is NULL; the
+ *   message stays then, and the call can be made again. After each 1, nothing is written.
+ */
+int sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE]);
 
 #endif // SHA256_H
