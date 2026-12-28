@@ -17,7 +17,8 @@ together one by one, so the result is the same on every machine.
   messages.
 - **No digest of half a message:** when a piece is refused, the hasher remembers it, and
   `sha256_final()` gives an error.
-- **Text output:** `sha256_to_hex()` writes a digest as 64 characters, as `sha256sum` prints it.
+- **Text output:** `sha256_final_hex()` ends a message with its digest as 64 characters, as
+  `sha256sum` prints it. `sha256_to_hex()` makes the same text of a digest that you have already.
 - **Tested with NIST's examples:** `abc` and a message of 56 bytes, and also the empty message, a
   million times `a`, and the lengths around the edges of a block.
 
@@ -77,7 +78,7 @@ To put the library into your program instead, download `libsha256.a` from the sa
 gcc -o my_program my_program.c libsha256.a liballocator.a
 ```
 
-To build both yourself, clone the repository, run `.github/build.sh`, and then
+To build the library yourself, clone the repository, run `.github/build.sh`, and then
 `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
@@ -101,17 +102,13 @@ int main(void) {
     return EXIT_FAILURE;
   }
   int update_status = sha256_update(hasher, (const uint8_t *)message, strlen(message));
-  uint8_t digest[SHA256_DIGEST_SIZE];
-  int final_status = sha256_final(hasher, digest);
+  char hex[SHA256_HEX_SIZE];
+  int final_status = sha256_final_hex(hasher, hex);
   sha256_destroy(hasher);
   if (update_status != 0 || final_status != 0) {
     fprintf(stderr, "Error: Could not hash the message.\n");
     return EXIT_FAILURE;
   }
-
-  // The digest as a text. The call fails only when a pointer is NULL.
-  char hex[SHA256_HEX_SIZE];
-  (void)sha256_to_hex(digest, hex);
   printf("%s\n", hex);
 
   return EXIT_SUCCESS;
@@ -149,7 +146,7 @@ int main(void) {
   uint8_t buffer[4096];
   size_t bytes_read = fread(buffer, 1, sizeof(buffer), stream);
   while (bytes_read > 0) {
-    // A piece that is refused shows below: sha256_final() gives an error then.
+    // A piece that is refused shows below: sha256_final_hex() gives an error then.
     (void)sha256_update(hasher, buffer, bytes_read);
     bytes_read = fread(buffer, 1, sizeof(buffer), stream);
   }
@@ -159,17 +156,13 @@ int main(void) {
   fclose(stream);
 
   // Take the digest and free the hasher.
-  uint8_t digest[SHA256_DIGEST_SIZE];
-  int final_status = sha256_final(hasher, digest);
+  char hex[SHA256_HEX_SIZE];
+  int final_status = sha256_final_hex(hasher, hex);
   sha256_destroy(hasher);
   if (read_failed != 0 || final_status != 0) {
     fprintf(stderr, "Error: Could not hash the file.\n");
     return EXIT_FAILURE;
   }
-
-  // The digest as a text. The call fails only when a pointer is NULL.
-  char hex[SHA256_HEX_SIZE];
-  (void)sha256_to_hex(digest, hex);
   printf("%s\n", hex);
 
   return EXIT_SUCCESS;
@@ -197,6 +190,7 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 | `int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
 | `int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, makes the hasher ready for another one, and returns 0. Returns 1 and writes nothing when a piece was refused, and when a pointer is `NULL`. |
 | `int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte, and returns 0. The text may be written over the digest. Returns 1 when a pointer is `NULL`. |
+| `int sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE])` | Does what `sha256_final()` and `sha256_to_hex()` do, in one call. Returns 1 and writes nothing in the cases of `sha256_final()`. |
 
 The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and `SHA256_HEX_SIZE`
 (65).
@@ -207,14 +201,16 @@ The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and 
 |---|---|
 | `hasher.c` | takes a message in pieces, cuts it into blocks, pads the last one, and gives the digest |
 | `block.c` | changes the hash value by one block, in the 64 rounds of the standard |
-| `hex.c` | writes a digest as a text |
+| `hex.c` | writes a digest as a text, also as the end of a message |
 
-`hasher.c` calls `block.c`, and `hex.c` calls none of the two. `hasher.h` says what a hasher holds.
+`hasher.c` calls `block.c`, and `hex.c` calls `hasher.c` to end a message. `hasher.h` says what a
+hasher holds.
 
 **The way of a message:** `sha256_update()` collects its bytes in the hasher. Each time 64 of them
 are there, `block.c` changes the hash value by them. Whole blocks go to it directly, without a copy.
 `sha256_final()` adds the padding and the length of the message, sends the last block, and writes
-the hash value as the digest. `sha256_to_hex()` makes a text of it.
+the hash value as the digest. `sha256_to_hex()` makes a text of it, and `sha256_final_hex()` does
+both.
 
 `block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
 gives them, and each comment has the number of its section or formula.

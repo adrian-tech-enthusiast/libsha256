@@ -151,6 +151,37 @@ static int check_refused_piece(const struct refused_piece *piece) {
 }
 
 /**
+ * Check that sha256_final_hex() writes no text after a refused piece, and that the next
+ * message is right.
+ *
+ * @param const struct refused_piece *piece
+ *   The piece.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_text_after_refusal(const struct refused_piece *piece) {
+  struct sha256 *hasher = sha256_create();
+  if (hasher == NULL) {
+    return unit_test_report(piece->name, 0, "the test of the text has its hasher");
+  }
+  hasher->total_length = piece->earlier_length;
+  int update_status = sha256_update(hasher, piece->data, piece->length);
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  int final_status = sha256_final_hex(hasher, hex);
+  int difference = strcmp(hex, "untouched");
+  int is_reported = update_status == 1 && final_status == 1;
+  int failures = unit_test_report(piece->name, is_reported != 0 && difference == 0, "sha256_final_hex() reports it, and writes nothing");
+
+  int status = sha256_update(hasher, abc, sizeof(abc));
+  status += sha256_final_hex(hasher, hex);
+  difference = strcmp(hex, abc_hex);
+  failures += unit_test_report(piece->name, status == 0 && difference == 0, "sha256_final_hex() gives the text of the next message");
+  sha256_destroy(hasher);
+  return failures;
+}
+
+/**
  * Check the end of the longest message: its last byte is taken, and then only a piece
  * without bytes.
  *
@@ -197,13 +228,37 @@ static int check_null(void) {
   return failures;
 }
 
+/**
+ * Check sha256_final_hex() without a hasher, and without a place for the text, after which
+ * the message goes on.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_null_text(void) {
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  int status = sha256_final_hex(NULL, hex);
+  int difference = strcmp(hex, "untouched");
+  int failures = unit_test_report("sha256_final_hex()", status == 1 && difference == 0, "it refuses to work without a hasher, and writes nothing");
+
+  struct sha256 *hasher = sha256_create();
+  status = sha256_update(hasher, abc, 2);
+  int final_status = sha256_final_hex(hasher, NULL);
+  failures += unit_test_report("sha256_final_hex()", status == 0 && final_status == 1, "it refuses to work without a place for the text");
+  failures += check_abc("after sha256_final_hex() without a place", hasher, 2);
+  sha256_destroy(hasher);
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_refusal_unit_tests(void) {
   int failures = 0;
   for (size_t i = 0; i < sizeof(refused_pieces) / sizeof(refused_pieces[0]); i++) {
     failures += check_refused_piece(&refused_pieces[i]);
+    failures += check_text_after_refusal(&refused_pieces[i]);
   }
   failures += check_longest_message();
   failures += check_null();
+  failures += check_null_text();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
