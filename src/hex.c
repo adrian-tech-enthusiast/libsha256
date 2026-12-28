@@ -1,6 +1,6 @@
 /**
  * @file hex.c
- * @brief Write a digest as a text.
+ * @brief Write a digest as a text, and read such a text.
  */
 
 #include <stddef.h>
@@ -12,6 +12,11 @@
  * The digits of a digest's text, in lowercase as sha256sum writes them.
  */
 static const char hex_digits[] = "0123456789abcdef";
+
+/**
+ * Every hexadecimal digit, also in uppercase as other programs write them.
+ */
+static const char all_hex_digits[] = "0123456789abcdefABCDEF";
 
 /** {@inheritdoc} */
 int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]) {
@@ -29,6 +34,25 @@ int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_
     hex_out[2 * i + 1] = hex_digits[lower_half];
   }
   hex_out[2 * SHA256_DIGEST_SIZE] = '\0';
+  return 0;
+}
+
+/** {@inheritdoc} */
+int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out) {
+  if (text == NULL || hex_out == NULL || rest_out == NULL) {
+    return 1;
+  }
+
+  // Both counts have to be 64: with 64 in lowercase, a digit in uppercase can still follow.
+  size_t digit_count = SHA256_HEX_SIZE - 1;
+  size_t lowercase_count = strspn(text, hex_digits);
+  size_t count = strspn(text, all_hex_digits);
+  if (lowercase_count != digit_count || count != digit_count) {
+    return 1;
+  }
+  memcpy(hex_out, text, digit_count);
+  hex_out[digit_count] = '\0';
+  *rest_out = &text[digit_count];
   return 0;
 }
 

@@ -116,6 +116,30 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]);
 
 /**
+ * Read a digest that stands as a text at the beginning of another text, such as a line that
+ * sha256sum has written.
+ *
+ * It takes only what sha256_to_hex() writes: 64 digits in lowercase. So one digest has one
+ * text, and two of them can be compared as texts. A 65th hexadecimal digit, in lowercase or
+ * in uppercase, is refused: then it is the beginning of something longer, such as a SHA-512.
+ *
+ * What follows the digits is for the caller to look at. When the digest has to be the whole
+ * text, the rest has to be empty.
+ *
+ * @param const char *text
+ *   The text, with its zero byte at the end.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte. It must not overlap the text.
+ * @param const char **rest_out
+ *   Receives the place in the text behind the digits.
+ *
+ * @return int
+ *   0 on success. 1 when the text begins with something else, or when one of the three is
+ *   NULL; nothing is written then.
+ */
+int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out);
+
+/**
  * Finish the message and write its digest as a text: sha256_final() and sha256_to_hex() in
  * one call, for a program that has no use for the 32 bytes.
  *

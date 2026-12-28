@@ -19,6 +19,8 @@ together one by one, so the result is the same on every machine.
   `sha256_final()` gives an error.
 - **Text output:** `sha256_final_hex()` ends a message with its digest as 64 characters, as
   `sha256sum` prints it. `sha256_to_hex()` makes the same text of a digest that you have already.
+- **Text input:** `sha256_read_hex()` reads the digest at the beginning of a line, for example from
+  a list of checksums. It refuses one that is too short, and the beginning of a longer hash.
 - **Tested with NIST's examples:** `abc` and a message of 56 bytes, and also the empty message, a
   million times `a`, and the lengths around the edges of a block.
 
@@ -171,6 +173,37 @@ int main(void) {
 
 It prints what `sha256sum example.txt` prints for the file.
 
+### Example 3: read a line of a list of checksums
+
+A line that `sha256sum` prints has the digest, two characters, and the name of the file:
+
+```c
+#include <sha256.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+  const char *line = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  abc.txt";
+  char hex[SHA256_HEX_SIZE];
+  const char *rest = NULL;
+  if (sha256_read_hex(line, hex, &rest) != 0 || strncmp(rest, "  ", 2) != 0) {
+    fprintf(stderr, "Error: This is no line of a list of checksums.\n");
+    return EXIT_FAILURE;
+  }
+  printf("file: %s\ndigest: %s\n", &rest[2], hex);
+
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```text
+file: abc.txt
+digest: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -190,6 +223,7 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 | `int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
 | `int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, makes the hasher ready for another one, and returns 0. Returns 1 and writes nothing when a piece was refused, and when a pointer is `NULL`. |
 | `int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte, and returns 0. The text may be written over the digest. Returns 1 when a pointer is `NULL`. |
+| `int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out)` | Reads the digest at the beginning of a text, writes it and the place behind it, and returns 0. Returns 1 and writes nothing when the text begins with something else than 64 lowercase digits, when a 65th hexadecimal digit follows, and when a pointer is `NULL`. |
 | `int sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE])` | Does what `sha256_final()` and `sha256_to_hex()` do, in one call. Returns 1 and writes nothing in the cases of `sha256_final()`. |
 
 The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and `SHA256_HEX_SIZE`
@@ -201,7 +235,7 @@ The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and 
 |---|---|
 | `hasher.c` | takes a message in pieces, cuts it into blocks, pads the last one, and gives the digest |
 | `block.c` | changes the hash value by one block, in the 64 rounds of the standard |
-| `hex.c` | writes a digest as a text, also as the end of a message |
+| `hex.c` | writes a digest as a text, also as the end of a message, and reads such a text |
 
 `hasher.c` calls `block.c`, and `hex.c` calls `hasher.c` to end a message. `hasher.h` says what a
 hasher holds.
@@ -210,7 +244,8 @@ hasher holds.
 are there, `block.c` changes the hash value by them. Whole blocks go to it directly, without a copy.
 `sha256_final()` adds the padding and the length of the message, sends the last block, and writes
 the hash value as the digest. `sha256_to_hex()` makes a text of it, and `sha256_final_hex()` does
-both.
+both. `sha256_read_hex()` goes the other way only as far as the text: it checks the digits, and
+copies them.
 
 `block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
 gives them, and each comment has the number of its section or formula.
