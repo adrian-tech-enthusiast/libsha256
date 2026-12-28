@@ -50,7 +50,7 @@ uses libsha256 doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.0.0) or later | rotates the bits of a word |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.2.0) or later | rotates the bits of a word |
 
 ## Installation
 

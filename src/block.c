@@ -298,20 +298,55 @@ static void run_round(struct working_variables *variables, uint32_t round_consta
   variables->a = t1 + t2;
 }
 
+/**
+ * Start the working variables with the hash value (6.2.2, step 2).
+ *
+ * @param const uint32_t hash_value[HASH_WORDS]
+ *   The hash value of the blocks before.
+ *
+ * @return struct working_variables
+ *   The variables for the first round.
+ */
+static struct working_variables start_variables(const uint32_t hash_value[HASH_WORDS]) {
+  struct working_variables variables = {
+    .a = hash_value[0],
+    .b = hash_value[1],
+    .c = hash_value[2],
+    .d = hash_value[3],
+    .e = hash_value[4],
+    .f = hash_value[5],
+    .g = hash_value[6],
+    .h = hash_value[7],
+  };
+  return variables;
+}
+
+/**
+ * Add the working variables to the hash value, after the last round (6.2.2, step 4).
+ *
+ * @param uint32_t hash_value[HASH_WORDS]
+ *   The hash value of the blocks before. It becomes the one with this block.
+ * @param const struct working_variables *variables
+ *   The variables after the last round.
+ */
+static void add_variables(uint32_t hash_value[HASH_WORDS], const struct working_variables *variables) {
+  hash_value[0] += variables->a;
+  hash_value[1] += variables->b;
+  hash_value[2] += variables->c;
+  hash_value[3] += variables->d;
+  hash_value[4] += variables->e;
+  hash_value[5] += variables->f;
+  hash_value[6] += variables->g;
+  hash_value[7] += variables->h;
+}
+
 /** {@inheritdoc} */
 void sha256_internal_process_block(uint32_t hash_value[HASH_WORDS], const uint8_t block[SHA256_BLOCK_SIZE]) {
   uint32_t schedule[ROUND_COUNT] = {0};
   fill_message_schedule(block, schedule);
-  struct working_variables variables = {hash_value[0], hash_value[1], hash_value[2], hash_value[3], hash_value[4], hash_value[5], hash_value[6], hash_value[7]};
+  struct working_variables variables = start_variables(hash_value);
   for (size_t t = 0; t < ROUND_COUNT; t++) {
     run_round(&variables, round_constants[t], schedule[t]);
   }
-  hash_value[0] += variables.a;
-  hash_value[1] += variables.b;
-  hash_value[2] += variables.c;
-  hash_value[3] += variables.d;
-  hash_value[4] += variables.e;
-  hash_value[5] += variables.f;
-  hash_value[6] += variables.g;
-  hash_value[7] += variables.h;
+  add_variables(hash_value, &variables);
 }
