@@ -38,6 +38,7 @@ static const char abc_hex[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb
  * A piece of a message that has to be refused.
  */
 struct refused_piece {
+
   /**
    * What is wrong with it, for the line of the check.
    *

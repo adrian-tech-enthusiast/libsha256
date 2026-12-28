@@ -62,6 +62,7 @@ static const uint32_t round_constants[ROUND_COUNT] = {
  * as the eight words of the hash value, and each round moves them one place down.
  */
 struct working_variables {
+
   /**
    * The sum T1 + T2 of the last round.
    *
