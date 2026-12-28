@@ -88,14 +88,16 @@ To build the library yourself, clone the repository, run `.github/build.sh`, and
 ### Example 1: hash a message
 
 ```c
-#include <sha256.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sha256.h>
 
 int main(void) {
   // The message: NIST's first example.
   const char *message = "abc";
+  size_t length = strlen(message);
 
   // Create the hasher, feed it the message and take its digest.
   struct sha256 *hasher = sha256_create();
@@ -103,7 +105,7 @@ int main(void) {
     fprintf(stderr, "Error: Could not create the hasher.\n");
     return EXIT_FAILURE;
   }
-  int update_status = sha256_update(hasher, (const uint8_t *)message, strlen(message));
+  int update_status = sha256_update(hasher, (const uint8_t *)message, length);
   char hex[SHA256_HEX_SIZE];
   int final_status = sha256_final_hex(hasher, hex);
   sha256_destroy(hasher);
@@ -126,9 +128,10 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 ### Example 2: hash a file in pieces
 
 ```c
-#include <sha256.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sha256.h>
 
 int main(void) {
   // Open the file.
@@ -178,10 +181,10 @@ It prints what `sha256sum example.txt` prints for the file.
 A line that `sha256sum` prints has the digest, two characters, and the name of the file:
 
 ```c
-#include <sha256.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sha256.h>
 
 int main(void) {
   const char *line = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  abc.txt";
