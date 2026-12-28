@@ -50,9 +50,9 @@ struct sha256 {
   /**
    * 1 when a piece of the message was refused, otherwise 0.
    *
-   * @var int is_incomplete.
+   * @var int has_refused_piece.
    */
-  int is_incomplete;
+  int has_refused_piece;
 };
 
 #endif // HASHER_H

@@ -131,6 +131,7 @@ static const struct read_case read_cases[] = {
   {"a backquote at the end is refused", DIGITS_63 "`", NULL},
   {"a g at the end is refused", DIGITS_63 "g", NULL},
   {"a space before the digest is refused", " " DIGITS_63 "c", NULL},
+  {"a backslash before the digest is refused", "\\" DIGITS_63 "c  a\\\\b", NULL},
 };
 
 /**
@@ -149,6 +150,7 @@ static int check_reading(void) {
   for (size_t i = 0; i < sizeof(read_cases) / sizeof(read_cases[0]); i++) {
     const struct read_case *known = &read_cases[i];
     int is_digest = (known->rest != NULL);
+    int expected_status = (is_digest != 0) ? 0 : 1;
     char hex[SHA256_HEX_SIZE];
     memcpy(hex, untouched_hex, sizeof(hex));
     const char *rest = "untouched";
@@ -158,7 +160,7 @@ static int check_reading(void) {
     int hex_difference = memcmp(hex, expected_hex, sizeof(hex));
     int rest_difference = strcmp(rest, expected_rest);
     int is_right = hex_difference == 0 && rest_difference == 0;
-    failures += unit_test_report("sha256_read_hex()", status != is_digest && is_right != 0, known->name);
+    failures += unit_test_report("sha256_read_hex()", status == expected_status && is_right != 0, known->name);
   }
   return failures;
 }

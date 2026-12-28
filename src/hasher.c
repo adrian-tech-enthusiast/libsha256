@@ -45,7 +45,7 @@ static void reset_hasher(struct sha256 *hasher) {
   memcpy(hasher->hash_value, initial_hash_values, sizeof(hasher->hash_value));
   hasher->block_length = 0;
   hasher->total_length = 0;
-  hasher->is_incomplete = 0;
+  hasher->has_refused_piece = 0;
 }
 
 /** {@inheritdoc} */
@@ -68,7 +68,7 @@ void sha256_destroy(struct sha256 *hasher) {
  *
  * @param const struct sha256 *hasher
  *   The hasher.
- * @param const uint8_t *data
+ * @param const void *data
  *   The bytes, or NULL.
  * @param size_t length
  *   Their number.
@@ -76,8 +76,8 @@ void sha256_destroy(struct sha256 *hasher) {
  * @return int
  *   1 when it can, otherwise 0.
  */
-static int piece_is_allowed(const struct sha256 *hasher, const uint8_t *data, size_t length) {
-  if (hasher->is_incomplete != 0) {
+static int piece_is_allowed(const struct sha256 *hasher, const void *data, size_t length) {
+  if (hasher->has_refused_piece != 0) {
     return 0;
   }
   if (data == NULL && length > 0) {
@@ -116,22 +116,22 @@ static size_t add_to_block(struct sha256 *hasher, const uint8_t *data, size_t le
   return taken;
 }
 
-/** {@inheritdoc} */
-int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
-  if (hasher == NULL) {
-    return 1;
+/**
+ * Take the bytes of a piece: fill the block that is begun, hash the whole blocks where they are,
+ * and keep the rest.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher.
+ * @param const uint8_t *data
+ *   The bytes.
+ * @param size_t length
+ *   Their number.
+ */
+static void take_bytes(struct sha256 *hasher, const uint8_t *data, size_t length) {
+  size_t taken = 0;
+  if (hasher->block_length > 0) {
+    taken = add_to_block(hasher, data, length);
   }
-  if (!piece_is_allowed(hasher, data, length)) {
-    hasher->is_incomplete = 1;
-    return 1;
-  }
-
-  // Without bytes, data may be NULL, which memcpy() doesn't take.
-  if (length == 0) {
-    return 0;
-  }
-  hasher->total_length += length;
-  size_t taken = add_to_block(hasher, data, length);
 
   // Whole blocks don't have to be copied.
   while (length - taken >= SHA256_BLOCK_SIZE) {
@@ -142,6 +142,24 @@ int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
   // Less than a block is left. When it is something, the hasher's block is empty and has
   // room for all of it.
   (void)add_to_block(hasher, &data[taken], length - taken);
+}
+
+/** {@inheritdoc} */
+int sha256_update(struct sha256 *hasher, const void *data, size_t length) {
+  if (hasher == NULL) {
+    return 1;
+  }
+  if (!piece_is_allowed(hasher, data, length)) {
+    hasher->has_refused_piece = 1;
+    return 1;
+  }
+
+  // Without bytes, data may be NULL, which memcpy() doesn't take.
+  if (length == 0) {
+    return 0;
+  }
+  hasher->total_length += length;
+  take_bytes(hasher, data, length);
   return 0;
 }
 
@@ -227,7 +245,7 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) 
   if (hasher == NULL || digest_out == NULL) {
     return 1;
   }
-  if (hasher->is_incomplete != 0) {
+  if (hasher->has_refused_piece != 0) {
     reset_hasher(hasher);
     return 1;
   }
@@ -237,4 +255,14 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) 
   write_digest(hasher, digest_out);
   reset_hasher(hasher);
   return 0;
+}
+
+/** {@inheritdoc} */
+int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+  struct sha256 hasher;
+  reset_hasher(&hasher);
+  if (sha256_update(&hasher, data, length) != 0) {
+    return 1;
+  }
+  return sha256_final(&hasher, digest_out);
 }
