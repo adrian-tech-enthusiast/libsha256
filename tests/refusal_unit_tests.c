@@ -2,8 +2,8 @@
  * @file refusal_unit_tests.c
  * @brief The unit tests of what the library refuses, and of what comes after it.
  *
- * Nobody can feed the longest message. So a test that needs it sets the length of the
- * hasher by hand, with the header of `src/`.
+ * Nobody can feed the longest message. So a test that needs it lets the hasher count bytes that
+ * it never got, with create_hasher_behind().
  */
 
 #include <stddef.h>
@@ -11,7 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <test.h>
-#include "../src/hasher.h"
+#include "../include/sha256.h"
+#include "hashing.h"
 #include "refusal_unit_tests.h"
 
 /**
@@ -110,11 +111,8 @@ static int is_digest_untouched(const uint8_t *digest) {
  *   0 when the check passed, otherwise 1.
  */
 static int check_abc(const char *name, struct sha256 *hasher, size_t earlier_count) {
-  uint8_t digest[SHA256_DIGEST_SIZE];
   char hex[SHA256_HEX_SIZE] = "";
-  int status = sha256_update(hasher, abc + earlier_count, sizeof(abc) - earlier_count);
-  status += sha256_final(hasher, digest);
-  status += sha256_to_hex(digest, hex);
+  int status = hash_in_pieces(hasher, abc + earlier_count, sizeof(abc) - earlier_count, sizeof(abc), hex);
   int difference = strcmp(hex, abc_hex);
   return unit_test_report(name, status == 0 && difference == 0, "the hasher gives the digest of \"abc\"");
 }
@@ -130,11 +128,7 @@ static int check_abc(const char *name, struct sha256 *hasher, size_t earlier_cou
  *   The number of failed checks.
  */
 static int check_refused_piece(const struct refused_piece *piece) {
-  struct sha256 *hasher = sha256_create();
-  if (hasher == NULL) {
-    return unit_test_report(piece->name, 0, "the test has its hasher");
-  }
-  hasher->total_length = piece->earlier_length;
+  struct sha256 *hasher = create_hasher_behind(piece->earlier_length);
   int status = sha256_update(hasher, piece->data, piece->length);
   int next_status = sha256_update(hasher, abc, 1);
   int empty_status = sha256_update(hasher, NULL, 0);
@@ -162,11 +156,7 @@ static int check_refused_piece(const struct refused_piece *piece) {
  *   The number of failed checks.
  */
 static int check_text_after_refusal(const struct refused_piece *piece) {
-  struct sha256 *hasher = sha256_create();
-  if (hasher == NULL) {
-    return unit_test_report(piece->name, 0, "the test of the text has its hasher");
-  }
-  hasher->total_length = piece->earlier_length;
+  struct sha256 *hasher = create_hasher_behind(piece->earlier_length);
   int update_status = sha256_update(hasher, piece->data, piece->length);
   char hex[SHA256_HEX_SIZE] = "untouched";
   int final_status = sha256_final_hex(hasher, hex);
@@ -184,24 +174,22 @@ static int check_text_after_refusal(const struct refused_piece *piece) {
 
 /**
  * Check the end of the longest message: its last byte is taken, and then only a piece
- * without bytes.
+ * without bytes. Its length in bits is 2^64 - 8, so its digest needs the upper bits of the
+ * length too. The expected one comes from a program of its own, written from the standard.
  *
  * @return int
  *   The number of failed checks.
  */
 static int check_longest_message(void) {
-  struct sha256 *hasher = sha256_create();
-  if (hasher == NULL) {
-    return unit_test_report("sha256_create()", 0, "it gives a hasher for the longest message");
-  }
-  hasher->total_length = LONGEST_LENGTH - 1;
+  struct sha256 *hasher = create_hasher_behind(LONGEST_LENGTH - 1);
   int status = sha256_update(hasher, abc, 1);
   int empty_status = sha256_update(hasher, abc, 0);
-  uint8_t digest[SHA256_DIGEST_SIZE];
-  int final_status = sha256_final(hasher, digest);
+  char hex[SHA256_HEX_SIZE] = "";
+  int final_status = hash_in_pieces(hasher, NULL, 0, 1, hex);
   sha256_destroy(hasher);
   int failures = unit_test_report("sha256_update()", status == 0 && empty_status == 0, "it takes the last byte of the longest message, and then a piece without bytes");
   failures += unit_test_report("sha256_final()", final_status == 0, "it finishes the longest message");
+  failures += unit_test_text("the digest of the longest message", hex, "9fb0f53713d2224348dc9ebf69d70dd6e52ccfc561587f3b2d5fcb5c6d6b1d6e");
   return failures;
 }
 
@@ -251,6 +239,42 @@ static int check_null_text(void) {
   return failures;
 }
 
+/**
+ * Check a message that sha256_hash() has to refuse: it writes nothing.
+ *
+ * @param const uint8_t *data
+ *   The bytes, or NULL.
+ * @param size_t length
+ *   Their number.
+ * @param const char *name
+ *   What is wrong with them.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_message(const uint8_t *data, size_t length, const char *name) {
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  memset(digest, UNTOUCHED, sizeof(digest));
+  int status = sha256_hash(data, length, digest);
+  int is_untouched = is_digest_untouched(digest);
+  return unit_test_report("sha256_hash()", status == 1 && is_untouched != 0, name);
+}
+
+/**
+ * Check what sha256_hash() refuses. The messages that are too long are refused before a byte is
+ * read, so three bytes are enough for them.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_refused_messages(void) {
+  int failures = check_refused_message(NULL, 3, "it refuses a length without data, and writes nothing");
+  failures += check_refused_message(abc, (size_t)LONGEST_LENGTH + 1, "it refuses a message of one byte too many, and writes nothing");
+  failures += check_refused_message(abc, SIZE_MAX, "it refuses the largest length, and writes nothing");
+  int status = sha256_hash(abc, sizeof(abc), NULL);
+  return failures + unit_test_report("sha256_hash()", status == 1, "it refuses to work without a place for the digest");
+}
+
 /** {@inheritdoc} */
 int run_refusal_unit_tests(void) {
   int failures = 0;
@@ -258,6 +282,7 @@ int run_refusal_unit_tests(void) {
     failures += check_refused_piece(&refused_pieces[i]);
     failures += check_text_after_refusal(&refused_pieces[i]);
   }
+  failures += check_refused_messages();
   failures += check_longest_message();
   failures += check_null();
   failures += check_null_text();

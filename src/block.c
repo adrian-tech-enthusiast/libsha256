@@ -21,10 +21,14 @@
 _Static_assert(CHAR_BIT == 8, "libsha256 needs bytes of 8 bits: a block is 64 of them, and a digest 32");
 
 /**
- * The number of words in a block, and of the rounds that a block goes through. Each round
- * has a word of the message schedule, W[0..63] (6.2.2).
+ * The number of words in a block (5.2.1).
  */
 #define BLOCK_WORDS 16
+
+/**
+ * The number of rounds that a block goes through. Each one has a word of the message schedule,
+ * W[0..63] (6.2.2).
+ */
 #define ROUND_COUNT 64
 
 /**
@@ -343,7 +347,7 @@ static void add_variables(uint32_t hash_value[HASH_WORDS], const struct working_
 
 /** {@inheritdoc} */
 void sha256_internal_process_block(uint32_t hash_value[HASH_WORDS], const uint8_t block[SHA256_BLOCK_SIZE]) {
-  uint32_t schedule[ROUND_COUNT] = {0};
+  uint32_t schedule[ROUND_COUNT];
   fill_message_schedule(block, schedule);
   struct working_variables variables = start_variables(hash_value);
   for (size_t t = 0; t < ROUND_COUNT; t++) {

@@ -2,13 +2,13 @@
  * @file sha256.h
  * @brief SHA-256, written from scratch to FIPS 180-4.
  *
- * A hasher takes the bytes of a message in pieces of any size, and gives a digest of 32
- * bytes. sha256_final_hex() gives it as a text. The result doesn't depend on the byte
- * order of the machine.
+ * sha256_hash() gives the digest of a message that is in memory: 32 bytes. A hasher takes a
+ * message in pieces of any size, such as the parts of a file. The result doesn't depend on
+ * the byte order of the machine.
  *
- * The usual order of the calls is sha256_create(), sha256_update() for each piece,
- * sha256_final(), and sha256_destroy(). After sha256_final(), the same hasher can take
- * another message.
+ * The usual order of the calls for a hasher is sha256_create(), sha256_update() for each
+ * piece, sha256_final() or sha256_final_hex(), and sha256_destroy(). After the digest, the
+ * same hasher can take another message.
  *
  * @see https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
  *   FIPS 180-4, Secure Hash Standard (SHS), NIST, 2015.
@@ -34,6 +34,22 @@
  * The size of a digest's text in bytes: 64 digits and the zero byte at the end.
  */
 #define SHA256_HEX_SIZE 65
+
+/**
+ * Give the digest of a message that is in memory, in one call and without a block of memory.
+ *
+ * @param const void *data
+ *   The bytes of the message. NULL is allowed when the length is 0.
+ * @param size_t length
+ *   Their number, at most 2^61 - 1, as for sha256_update().
+ * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
+ *   Receives the 32 bytes of the digest. sha256_to_hex() makes a text of them.
+ *
+ * @return int
+ *   0 on success. 1 for a length without data, for a message that is too long, and without a
+ *   place for the digest; nothing is written then.
+ */
+int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
  * A hasher: the hash of the bytes so far, and those that don't fill a block yet.
@@ -64,13 +80,13 @@ void sha256_destroy(struct sha256 *hasher);
  * The pieces may have any size: the same bytes in the same order give the same digest,
  * however they are split. A piece without bytes changes nothing.
  *
- * Without the refused piece, the digest would be that of another message. So the hasher
- * remembers a refusal: it refuses every further piece of this message too, and
- * sha256_final() gives no digest.
+ * A piece can be refused, for the reasons below. The digest of the others would be that of
+ * another message. So the hasher remembers a refusal: it refuses every further piece of this
+ * message too, and sha256_final() gives no digest.
  *
  * @param struct sha256 *hasher
  *   The hasher.
- * @param const uint8_t *data
+ * @param const void *data
  *   The bytes. NULL is allowed when the length is 0.
  * @param size_t length
  *   The number of bytes. All pieces together have at most 2^61 - 1, because the standard
@@ -80,7 +96,7 @@ void sha256_destroy(struct sha256 *hasher);
  *   0 on success. 1 without a hasher, for a length without data, for a message that would
  *   be too long, and after a refused piece.
  */
-int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length);
+int sha256_update(struct sha256 *hasher, const void *data, size_t length);
 
 /**
  * Finish the message and write its digest.
@@ -116,8 +132,12 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]);
 
 /**
- * Read a digest that stands as a text at the beginning of another text, such as a line that
- * sha256sum has written.
+ * Read a digest that stands as a text at the beginning of another text, such as most lines
+ * that sha256sum writes: the digest, two characters, and the name of a file.
+ *
+ * Two kinds of its lines begin with something else, and are refused: with a backslash, which
+ * stands before the digest when the name has a backslash or a line break in it, and with
+ * "SHA256 (", when it was called with --tag.
  *
  * It takes only what sha256_to_hex() writes: 64 digits in lowercase. So one digest has one
  * text, and two of them can be compared as texts. A 65th hexadecimal digit, in lowercase or

@@ -36,6 +36,24 @@ static enum allocator_job_result hash_twice(void *context) {
   return (status == 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
+/**
+ * Check that sha256_hash() asks for no memory.
+ *
+ * @param const struct allocator_counter *counter
+ *   The counter of the program.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_no_request(const struct allocator_counter *counter) {
+  const uint8_t message[] = {'a', 'b', 'c'};
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  size_t earlier_count = allocator_counter_calls(counter);
+  int status = sha256_hash(message, sizeof(message), digest);
+  size_t later_count = allocator_counter_calls(counter);
+  return unit_test_report("sha256_hash()", status == 0 && later_count == earlier_count, "it asks for no memory");
+}
+
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
@@ -43,5 +61,6 @@ int run_allocation_unit_tests(void) {
   char text[ALLOCATOR_COUNTER_TEXT_SIZE];
   int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
   int failures = unit_test_report("a hasher and two messages", is_right, text);
+  failures += check_no_request(counter);
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

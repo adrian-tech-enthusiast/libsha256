@@ -11,6 +11,7 @@ together one by one, so the result is the same on every machine.
 
 ## Features
 
+- **One call for a message in memory:** `sha256_hash()` gives its digest, and asks for no memory.
 - **Streaming:** give the hasher the bytes of a file in pieces of any size. The same message gives
   the same digest, however it is split.
 - **Reusable:** `sha256_final()` writes the digest and resets the hasher, so one hasher serves many
@@ -30,8 +31,8 @@ together one by one, so the result is the same on every machine.
 |---|---|---|
 | [FIPS 180-4, Secure Hash Standard](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf) (NIST, 2015), sections 4.1.2 and 4.2.2 | the six functions and the 64 constants of SHA-256 | each block of 64 bytes |
 | the same, section 5.1.1 | the padding, with the length of the message at its end | `sha256_final()` |
-| the same, section 5.3.3 | the initial hash value | `sha256_create()` |
-| the same, section 6.2.2 | the computation, in the order of its four steps | `sha256_update()`, `sha256_final()` |
+| the same, section 5.3.3 | the initial hash value | the start of every message |
+| the same, section 6.2.2 | the computation, in the order of its four steps | `block.c`, for each block of 64 bytes |
 | [NIST's example values for SHA-256](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf) | the digests of `abc` and of a message of 56 bytes, step by step | the tests |
 
 The library has SHA-256 alone, and none of the standard's other six algorithms. It takes whole
@@ -50,7 +51,7 @@ uses libsha256 doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | rotates the bits of a word |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | rotates the bits of a word, and gives the smaller of two sizes |
 
 ## Installation
 
@@ -85,7 +86,7 @@ To build the library yourself, clone the repository, run `.github/build.sh`, and
 
 ## Usage
 
-### Example 1: hash a message
+### Example 1: hash a message in memory
 
 ```c
 #include <stdint.h>
@@ -99,17 +100,10 @@ int main(void) {
   const char *message = "abc";
   size_t length = strlen(message);
 
-  // Create the hasher, feed it the message and take its digest.
-  struct sha256 *hasher = sha256_create();
-  if (hasher == NULL) {
-    fprintf(stderr, "Error: Could not create the hasher.\n");
-    return EXIT_FAILURE;
-  }
-  int update_status = sha256_update(hasher, (const uint8_t *)message, length);
+  // Take its digest, and write it as a text.
+  uint8_t digest[SHA256_DIGEST_SIZE];
   char hex[SHA256_HEX_SIZE];
-  int final_status = sha256_final_hex(hasher, hex);
-  sha256_destroy(hasher);
-  if (update_status != 0 || final_status != 0) {
+  if (sha256_hash(message, length, digest) != 0 || sha256_to_hex(digest, hex) != 0) {
     fprintf(stderr, "Error: Could not hash the message.\n");
     return EXIT_FAILURE;
   }
@@ -178,7 +172,8 @@ It prints what `sha256sum example.txt` prints for the file.
 
 ### Example 3: read a line of a list of checksums
 
-A line that `sha256sum` prints has the digest, two characters, and the name of the file:
+A line that `sha256sum` prints has the digest, two spaces, and the name of the file. With `-b`, the
+second character is a star:
 
 ```c
 #include <stdio.h>
@@ -190,7 +185,8 @@ int main(void) {
   const char *line = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  abc.txt";
   char hex[SHA256_HEX_SIZE];
   const char *rest = NULL;
-  if (sha256_read_hex(line, hex, &rest) != 0 || strncmp(rest, "  ", 2) != 0) {
+  int status = sha256_read_hex(line, hex, &rest);
+  if (status != 0 || (strncmp(rest, "  ", 2) != 0 && strncmp(rest, " *", 2) != 0)) {
     fprintf(stderr, "Error: This is no line of a list of checksums.\n");
     return EXIT_FAILURE;
   }
@@ -207,6 +203,10 @@ file: abc.txt
 digest: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 ```
 
+This refuses two kinds of lines, which begin with something else than the digest: `sha256sum` writes
+a backslash first when the name of the file has a backslash or a line break in it, and with `--tag`
+the digest stands at the end.
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -221,9 +221,10 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 
 | Function | What it does |
 |---|---|
+| `int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of a message in memory, and returns 0. Returns 1 and writes nothing for a length without data, for a message of more than 2^61 - 1 bytes, and without a place for the digest. |
 | `struct sha256* sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
 | `void sha256_destroy(struct sha256 *hasher)` | Frees a hasher; `NULL` does nothing. |
-| `int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
+| `int sha256_update(struct sha256 *hasher, const void *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
 | `int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, makes the hasher ready for another one, and returns 0. Returns 1 and writes nothing when a piece was refused, and when a pointer is `NULL`. |
 | `int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte, and returns 0. The text may be written over the digest. Returns 1 when a pointer is `NULL`. |
 | `int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out)` | Reads the digest at the beginning of a text, writes it and the place behind it, and returns 0. Returns 1 and writes nothing when the text begins with something else than 64 lowercase digits, when a 65th hexadecimal digit follows, and when a pointer is `NULL`. |
@@ -247,7 +248,8 @@ hasher holds.
 are there, `block.c` changes the hash value by them. Whole blocks go to it directly, without a copy.
 `sha256_final()` adds the padding and the length of the message, sends the last block, and writes
 the hash value as the digest. `sha256_to_hex()` makes a text of it, and `sha256_final_hex()` does
-both. `sha256_read_hex()` goes the other way only as far as the text: it checks the digits, and
+both. `sha256_hash()` goes this whole way in one call, with a hasher of its own that needs no block
+of memory. `sha256_read_hex()` goes the other way only as far as the text: it checks the digits, and
 copies them.
 
 `block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
