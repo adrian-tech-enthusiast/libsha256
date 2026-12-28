@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <num.h>
 #include <test.h>
 #include "../src/hasher.h"
 #include "digest_unit_tests.h"
@@ -132,7 +133,7 @@ static int hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t 
   int status = 0;
   for (size_t place = 0; place < length; place += piece_size) {
     size_t left_count = length - place;
-    size_t size = (left_count < piece_size) ? left_count : piece_size;
+    size_t size = num_smaller_size(left_count, piece_size);
     status += sha256_update(hasher, message + place, size);
   }
   uint8_t digest[SHA256_DIGEST_SIZE];
