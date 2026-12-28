@@ -18,6 +18,7 @@
  * A hasher in the middle of a message.
  */
 struct sha256 {
+
   /**
    * The hash value after the last full block, which the standard calls H (6.2.2).
    *

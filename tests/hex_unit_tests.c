@@ -81,6 +81,7 @@ static int check_null(void) {
  * A text, and how many of its characters are a digest.
  */
 struct read_case {
+
   /**
    * What the case is, for the line of the check.
    *
@@ -147,7 +148,7 @@ static int check_reading(void) {
   int failures = 0;
   for (size_t i = 0; i < sizeof(read_cases) / sizeof(read_cases[0]); i++) {
     const struct read_case *known = &read_cases[i];
-    int is_digest = known->rest != NULL;
+    int is_digest = (known->rest != NULL);
     char hex[SHA256_HEX_SIZE];
     memcpy(hex, untouched_hex, sizeof(hex));
     const char *rest = "untouched";

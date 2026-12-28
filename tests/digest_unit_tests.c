@@ -37,6 +37,7 @@
  * A message and its digest.
  */
 struct digest_case {
+
   /**
    * What the message is, for the line of the check.
    *
