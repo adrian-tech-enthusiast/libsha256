@@ -1,6 +1,6 @@
 /**
  * @file hex_unit_tests.c
- * @brief The unit tests of sha256_to_hex().
+ * @brief The unit tests of sha256_to_hex() and sha256_read_hex().
  */
 
 #include <stddef.h>
@@ -77,10 +77,120 @@ static int check_null(void) {
   return failures;
 }
 
+/**
+ * A text, and how many of its characters are a digest.
+ */
+struct read_case {
+  /**
+   * What the case is, for the line of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The text.
+   *
+   * @var const char *text.
+   */
+  const char *text;
+
+  /**
+   * What stands behind the digest. NULL when the text has to be refused.
+   *
+   * @var const char *rest.
+   */
+  const char *rest;
+};
+
+/**
+ * The first 63 digits of the digest above, without the "c" at the end. The digit 0 stands at
+ * the places 0, 31 and 32, among others.
+ */
+#define DIGITS_63 "0123456789abcdeffedcba987654321000ff0ff0112233445566778899aabbc"
+
+/**
+ * The texts. Where one digit is wrong, the character before or behind a range of digits
+ * stands there: "/" is before "0", ":" behind "9", "`" before "a", and "g" behind "f".
+ */
+static const struct read_case read_cases[] = {
+  {"a digest alone is read", DIGITS_63 "c", ""},
+  {"a digest with a file name behind it is read", DIGITS_63 "c  file.txt", "  file.txt"},
+  {"a digest at the end of a line is read", DIGITS_63 "c\nabc", "\nabc"},
+  {"a letter behind the digest that is no digit is left", DIGITS_63 "cg", "g"},
+  {"the empty text is refused", "", NULL},
+  {"63 digits are refused", DIGITS_63, NULL},
+  {"63 digits and a space are refused", DIGITS_63 " ", NULL},
+  {"65 digits are refused", DIGITS_63 "c0", NULL},
+  {"a 65th digit in uppercase is refused", DIGITS_63 "cA", NULL},
+  {"128 digits are refused", DIGITS_63 "c" DIGITS_63 "c", NULL},
+  {"a digit in uppercase is refused", DIGITS_63 "C", NULL},
+  {"a slash at the end is refused", DIGITS_63 "/", NULL},
+  {"a colon at the end is refused", DIGITS_63 ":", NULL},
+  {"a backquote at the end is refused", DIGITS_63 "`", NULL},
+  {"a g at the end is refused", DIGITS_63 "g", NULL},
+  {"a space before the digest is refused", " " DIGITS_63 "c", NULL},
+};
+
+/**
+ * Read every text of the table. After a refusal, both places must be as they were.
+ *
+ * The place for the digits is full of another character before, so a zero byte that was
+ * there by chance can't pass.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_reading(void) {
+  char untouched_hex[SHA256_HEX_SIZE];
+  memset(untouched_hex, 'x', sizeof(untouched_hex));
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(read_cases) / sizeof(read_cases[0]); i++) {
+    const struct read_case *known = &read_cases[i];
+    int is_digest = known->rest != NULL;
+    char hex[SHA256_HEX_SIZE];
+    memcpy(hex, untouched_hex, sizeof(hex));
+    const char *rest = "untouched";
+    int status = sha256_read_hex(known->text, hex, &rest);
+    const char *expected_hex = (is_digest != 0) ? digest_hex : untouched_hex;
+    const char *expected_rest = (is_digest != 0) ? known->rest : "untouched";
+    int hex_difference = memcmp(hex, expected_hex, sizeof(hex));
+    int rest_difference = strcmp(rest, expected_rest);
+    int is_right = hex_difference == 0 && rest_difference == 0;
+    failures += unit_test_report("sha256_read_hex()", status != is_digest && is_right != 0, known->name);
+  }
+  return failures;
+}
+
+/**
+ * Check that the rest is a place in the text itself, and that a missing argument is refused.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_reading_arguments(void) {
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  const char *rest = NULL;
+  int no_text = sha256_read_hex(NULL, hex, &rest);
+  int no_place = sha256_read_hex(digest_hex, NULL, &rest);
+  int no_rest = sha256_read_hex(digest_hex, hex, NULL);
+  int difference = strcmp(hex, "untouched");
+  int is_untouched = difference == 0 && rest == NULL;
+  int failures = unit_test_report("sha256_read_hex()", no_text == 1, "it refuses to work without a text");
+  failures += unit_test_report("sha256_read_hex()", no_place == 1, "it refuses to work without a place for the digest");
+  failures += unit_test_report("sha256_read_hex()", no_rest == 1, "it refuses to work without a place for the rest");
+  failures += unit_test_report("sha256_read_hex()", is_untouched != 0, "without an argument, it writes nothing");
+  int status = sha256_read_hex(digest_hex, hex, &rest);
+  failures += unit_test_report("sha256_read_hex()", status == 0 && rest == &digest_hex[SHA256_HEX_SIZE - 1], "the rest is a place in the text itself");
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_hex_unit_tests(void) {
   int failures = check_text();
   failures += check_text_over_digest();
   failures += check_null();
+  failures += check_reading();
+  failures += check_reading_arguments();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
