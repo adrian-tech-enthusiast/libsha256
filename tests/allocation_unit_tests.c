@@ -44,8 +44,14 @@ static enum allocator_job_result hash_twice(void *context) {
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
-  const struct allocator_counter_report report = allocator_counter_fail_each(counter, hash_twice, NULL, MOST_ROUNDS);
-  int failures = unit_test_report("a hasher and two messages", report.failed_count == 1, "they ask for memory once");
-  failures += unit_test_report("sha256_create()", report.wrong_count == 0, "it gives NULL without memory, and no block is left");
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
+  struct allocator_counter_report report = allocator_counter_fail_each(counter, hash_twice, NULL, MOST_ROUNDS);
+  int is_right = allocator_counter_describe(&report, 1, text, sizeof(text));
+  int failures = unit_test_report("a hasher and two messages", is_right, text);
+
+  // The same, but no request after the failing one is granted.
+  report = allocator_counter_fail_from_each(counter, hash_twice, NULL, MOST_ROUNDS);
+  is_right = allocator_counter_describe(&report, 1, text, sizeof(text));
+  failures += unit_test_report("a hasher and two messages, with no memory after that", is_right, text);
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

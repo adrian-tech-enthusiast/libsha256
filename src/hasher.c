@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <allocator.h>
+#include <num.h>
 #include "hasher.h"
 
 /**
@@ -32,21 +33,6 @@ static const uint32_t initial_hash_values[HASH_WORDS] = {
   UINT32_C(0xa54ff53a), UINT32_C(0x510e527f), UINT32_C(0x9b05688c),
   UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19),
 };
-
-/**
- * Give the smaller one of two numbers.
- *
- * @param size_t first
- *   The one number.
- * @param size_t second
- *   The other number.
- *
- * @return size_t
- *   The smaller one.
- */
-static size_t smaller_size(size_t first, size_t second) {
-  return (first < second) ? first : second;
-}
 
 /**
  * Bring a hasher to the start of a message: the initial hash value (5.3.3), no bytes, and
@@ -120,7 +106,7 @@ static int sha256_piece_is_allowed(const struct sha256 *hasher, const uint8_t *d
  */
 static size_t sha256_add_to_block(struct sha256 *hasher, const uint8_t *data, size_t length) {
   size_t room = SHA256_BLOCK_SIZE - hasher->block_length;
-  size_t taken = smaller_size(room, length);
+  size_t taken = num_smaller_size(room, length);
   memcpy(&hasher->block[hasher->block_length], data, taken);
   hasher->block_length += taken;
   if (hasher->block_length == SHA256_BLOCK_SIZE) {

@@ -5,11 +5,13 @@
  * It follows section 6.2.2 of FIPS 180-4. The functions have the names of the standard, and
  * the numbers in their comments are those of its sections and formulas. The words are put
  * together byte by byte, so the result doesn't depend on the byte order of the machine.
+ * num_rotate_right32() is the ROTR of the standard (3.2).
  */
 
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <num.h>
 #include "block.h"
 
 /**
@@ -135,23 +137,6 @@ static uint32_t read_word(const uint8_t *bytes) {
 }
 
 /**
- * Rotate a word to the right, the standard's ROTR (3.2).
- *
- * @param uint32_t word
- *   The word.
- * @param unsigned bit_count
- *   By how many bits, from 1 to 31.
- *
- * @return uint32_t
- *   The rotated word.
- */
-static uint32_t rotate_right(uint32_t word, unsigned bit_count) {
-  uint32_t lower_part = word >> bit_count;
-  uint32_t upper_part = word << (32 - bit_count);
-  return lower_part | upper_part;
-}
-
-/**
  * Choose bits from two words: where a bit of x is 1, the one of y, otherwise the one of z.
  *
  * Formula (4.2): Ch(x, y, z) = (x AND y) XOR (NOT x AND z).
@@ -201,9 +186,9 @@ static uint32_t majority(uint32_t x, uint32_t y, uint32_t z) {
  *   The mixed word.
  */
 static uint32_t big_sigma_0(uint32_t x) {
-  uint32_t rotated_by_2 = rotate_right(x, 2);
-  uint32_t rotated_by_13 = rotate_right(x, 13);
-  uint32_t rotated_by_22 = rotate_right(x, 22);
+  uint32_t rotated_by_2 = num_rotate_right32(x, 2);
+  uint32_t rotated_by_13 = num_rotate_right32(x, 13);
+  uint32_t rotated_by_22 = num_rotate_right32(x, 22);
   return rotated_by_2 ^ rotated_by_13 ^ rotated_by_22;
 }
 
@@ -219,9 +204,9 @@ static uint32_t big_sigma_0(uint32_t x) {
  *   The mixed word.
  */
 static uint32_t big_sigma_1(uint32_t x) {
-  uint32_t rotated_by_6 = rotate_right(x, 6);
-  uint32_t rotated_by_11 = rotate_right(x, 11);
-  uint32_t rotated_by_25 = rotate_right(x, 25);
+  uint32_t rotated_by_6 = num_rotate_right32(x, 6);
+  uint32_t rotated_by_11 = num_rotate_right32(x, 11);
+  uint32_t rotated_by_25 = num_rotate_right32(x, 25);
   return rotated_by_6 ^ rotated_by_11 ^ rotated_by_25;
 }
 
@@ -237,8 +222,8 @@ static uint32_t big_sigma_1(uint32_t x) {
  *   The mixed word.
  */
 static uint32_t small_sigma_0(uint32_t x) {
-  uint32_t rotated_by_7 = rotate_right(x, 7);
-  uint32_t rotated_by_18 = rotate_right(x, 18);
+  uint32_t rotated_by_7 = num_rotate_right32(x, 7);
+  uint32_t rotated_by_18 = num_rotate_right32(x, 18);
   uint32_t shifted_by_3 = x >> 3;
   return rotated_by_7 ^ rotated_by_18 ^ shifted_by_3;
 }
@@ -255,8 +240,8 @@ static uint32_t small_sigma_0(uint32_t x) {
  *   The mixed word.
  */
 static uint32_t small_sigma_1(uint32_t x) {
-  uint32_t rotated_by_17 = rotate_right(x, 17);
-  uint32_t rotated_by_19 = rotate_right(x, 19);
+  uint32_t rotated_by_17 = num_rotate_right32(x, 17);
+  uint32_t rotated_by_19 = num_rotate_right32(x, 19);
   uint32_t shifted_by_10 = x >> 10;
   return rotated_by_17 ^ rotated_by_19 ^ shifted_by_10;
 }
