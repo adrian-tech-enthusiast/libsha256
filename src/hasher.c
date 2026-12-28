@@ -41,7 +41,7 @@ static const uint32_t initial_hash_values[HASH_WORDS] = {
  * @param struct sha256 *hasher
  *   The hasher.
  */
-static void sha256_reset(struct sha256 *hasher) {
+static void reset_hasher(struct sha256 *hasher) {
   memcpy(hasher->hash_value, initial_hash_values, sizeof(hasher->hash_value));
   hasher->block_length = 0;
   hasher->total_length = 0;
@@ -54,7 +54,7 @@ struct sha256* sha256_create(void) {
   if (hasher == NULL) {
     return NULL;
   }
-  sha256_reset(hasher);
+  reset_hasher(hasher);
   return hasher;
 }
 
@@ -76,7 +76,7 @@ void sha256_destroy(struct sha256 *hasher) {
  * @return int
  *   1 when it can, otherwise 0.
  */
-static int sha256_piece_is_allowed(const struct sha256 *hasher, const uint8_t *data, size_t length) {
+static int piece_is_allowed(const struct sha256 *hasher, const uint8_t *data, size_t length) {
   if (hasher->is_incomplete != 0) {
     return 0;
   }
@@ -104,7 +104,7 @@ static int sha256_piece_is_allowed(const struct sha256 *hasher, const uint8_t *d
  * @return size_t
  *   How many bytes it took.
  */
-static size_t sha256_add_to_block(struct sha256 *hasher, const uint8_t *data, size_t length) {
+static size_t add_to_block(struct sha256 *hasher, const uint8_t *data, size_t length) {
   size_t room = SHA256_BLOCK_SIZE - hasher->block_length;
   size_t taken = num_smaller_size(room, length);
   memcpy(&hasher->block[hasher->block_length], data, taken);
@@ -121,7 +121,7 @@ int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
   if (hasher == NULL) {
     return 1;
   }
-  if (!sha256_piece_is_allowed(hasher, data, length)) {
+  if (!piece_is_allowed(hasher, data, length)) {
     hasher->is_incomplete = 1;
     return 1;
   }
@@ -131,7 +131,7 @@ int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
     return 0;
   }
   hasher->total_length += length;
-  size_t taken = sha256_add_to_block(hasher, data, length);
+  size_t taken = add_to_block(hasher, data, length);
 
   // Whole blocks don't have to be copied.
   while (length - taken >= SHA256_BLOCK_SIZE) {
@@ -141,7 +141,7 @@ int sha256_update(struct sha256 *hasher, const uint8_t *data, size_t length) {
 
   // Less than a block is left. When it is something, the hasher's block is empty and has
   // room for all of it.
-  (void)sha256_add_to_block(hasher, &data[taken], length - taken);
+  (void)add_to_block(hasher, &data[taken], length - taken);
   return 0;
 }
 
@@ -168,7 +168,7 @@ static void write_word(uint8_t *bytes_out, uint32_t word) {
  * @param size_t end
  *   The first place that gets none; at least the number of bytes in the block.
  */
-static void sha256_fill_with_zeros(struct sha256 *hasher, size_t end) {
+static void fill_with_zeros(struct sha256 *hasher, size_t end) {
   size_t zero_count = end - hasher->block_length;
   memset(&hasher->block[hasher->block_length], 0, zero_count);
   hasher->block_length = end;
@@ -181,17 +181,17 @@ static void sha256_fill_with_zeros(struct sha256 *hasher, size_t end) {
  * @param struct sha256 *hasher
  *   The hasher.
  */
-static void sha256_pad(struct sha256 *hasher) {
+static void pad_message(struct sha256 *hasher) {
   hasher->block[hasher->block_length] = 0x80;
   hasher->block_length++;
 
   // Without room for the length, the padding goes on in one more block.
   if (hasher->block_length > LENGTH_OFFSET) {
-    sha256_fill_with_zeros(hasher, SHA256_BLOCK_SIZE);
+    fill_with_zeros(hasher, SHA256_BLOCK_SIZE);
     sha256_internal_process_block(hasher->hash_value, hasher->block);
     hasher->block_length = 0;
   }
-  sha256_fill_with_zeros(hasher, LENGTH_OFFSET);
+  fill_with_zeros(hasher, LENGTH_OFFSET);
 }
 
 /**
@@ -200,7 +200,7 @@ static void sha256_pad(struct sha256 *hasher) {
  * @param struct sha256 *hasher
  *   The hasher.
  */
-static void sha256_write_bit_length(struct sha256 *hasher) {
+static void write_bit_length(struct sha256 *hasher) {
   uint64_t bit_length = hasher->total_length * 8;
   uint32_t upper_word = (uint32_t)(bit_length >> 32);
   uint32_t lower_word = (uint32_t)bit_length;
@@ -216,7 +216,7 @@ static void sha256_write_bit_length(struct sha256 *hasher) {
  * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
  *   Receives the digest.
  */
-static void sha256_write_digest(const struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+static void write_digest(const struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
   for (size_t i = 0; i < HASH_WORDS; i++) {
     write_word(&digest_out[i * sizeof(uint32_t)], hasher->hash_value[i]);
   }
@@ -228,13 +228,13 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) 
     return 1;
   }
   if (hasher->is_incomplete != 0) {
-    sha256_reset(hasher);
+    reset_hasher(hasher);
     return 1;
   }
-  sha256_pad(hasher);
-  sha256_write_bit_length(hasher);
+  pad_message(hasher);
+  write_bit_length(hasher);
   sha256_internal_process_block(hasher->hash_value, hasher->block);
-  sha256_write_digest(hasher, digest_out);
-  sha256_reset(hasher);
+  write_digest(hasher, digest_out);
+  reset_hasher(hasher);
   return 0;
 }
