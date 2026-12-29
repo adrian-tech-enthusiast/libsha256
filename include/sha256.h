@@ -3,8 +3,8 @@
  * @brief SHA-256, written from scratch to FIPS 180-4.
  *
  * sha256_hash() gives the digest of a message that is in memory: 32 bytes. A hasher takes a
- * message in pieces of any size, such as the parts of a file. The result doesn't depend on
- * the byte order of the machine.
+ * message in pieces of any size, such as the parts of a file. sha256_hash_stream() reads an open
+ * file itself. The result doesn't depend on the byte order of the machine.
  *
  * The usual order of the calls for a hasher is sha256_create(), sha256_update() for each
  * piece, sha256_final() or sha256_final_hex(), and sha256_destroy(). After the digest, the
@@ -19,6 +19,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 /**
  * The size of a digest in bytes: 256 bits (FIPS 180-4, figure 1).
@@ -50,6 +51,27 @@
  *   place for the digest; nothing is written then.
  */
 int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
+
+/**
+ * Give the digest of the bytes from where a stream stands to its end, without a block of memory.
+ *
+ * It never goes back to the start. So a pipe and the standard input work too, and a program that
+ * has read the first line of a file gets the digest of the rest. Afterwards the stream stands at
+ * its end, and the caller closes it.
+ *
+ * A stream of which an earlier read failed is refused: nobody knows whether bytes are missing.
+ *
+ * @param FILE *stream
+ *   The stream, open to read. On a system that changes the ends of lines, open it with "rb".
+ * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
+ *   Receives the 32 bytes of the digest. sha256_to_hex() makes a text of them.
+ *
+ * @return int
+ *   0 on success. Otherwise 1, and nothing is written. errno has the reason then: that of the read
+ *   that failed, such as EISDIR for a folder, EIO when an earlier one had failed, EFBIG for more
+ *   than 2^61 - 1 bytes, and EINVAL when one of the two is NULL.
+ */
+int sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
  * A hasher: the hash of the bytes so far, and those that don't fill a block yet.

@@ -11,6 +11,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include "../include/sha256.h"
 #include "block.h"
 
@@ -54,5 +55,20 @@ struct sha256 {
    */
   int has_refused_piece;
 };
+
+/**
+ * Give a hasher the bytes from where a stream stands to its end.
+ *
+ * It is here for a test, which can't make a stream that is too long.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher.
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   0 on success; otherwise 1 with the reason in errno, as sha256_hash_stream() says it.
+ */
+int sha256_internal_take_stream(struct sha256 *hasher, FILE *stream);
 
 #endif // HASHER_H

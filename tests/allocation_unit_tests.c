@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <allocator_counter.h>
 #include <test.h>
@@ -54,6 +55,28 @@ static int check_no_request(const struct allocator_counter *counter) {
   return unit_test_report("sha256_hash()", status == 0 && later_count == earlier_count, "it asks for no memory");
 }
 
+/**
+ * Check that sha256_hash_stream() asks for no memory.
+ *
+ * @param const struct allocator_counter *counter
+ *   The counter of the program.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_no_request_for_stream(const struct allocator_counter *counter) {
+  FILE *stream = fopen("/dev/null", "rb");
+  if (stream == NULL) {
+    return unit_test_report("sha256_hash_stream()", 0, "the test's own stream");
+  }
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  size_t earlier_count = allocator_counter_calls(counter);
+  int status = sha256_hash_stream(stream, digest);
+  size_t later_count = allocator_counter_calls(counter);
+  (void)fclose(stream); // It was only read.
+  return unit_test_report("sha256_hash_stream()", status == 0 && later_count == earlier_count, "it asks for no memory");
+}
+
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
@@ -62,5 +85,6 @@ int run_allocation_unit_tests(void) {
   int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
   int failures = unit_test_report("a hasher and two messages", is_right, text);
   failures += check_no_request(counter);
+  failures += check_no_request_for_stream(counter);
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
