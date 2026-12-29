@@ -44,14 +44,14 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.3](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.3) or later | gives the memory, and lets your program replace where it comes from |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libsha256 doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | rotates the bits of a word, and gives the smaller of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.8.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.8.1) or later | rotates the bits of a word, and gives the smaller of two sizes |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.
@@ -60,12 +60,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libsha256/releases). These commands
-install version 3.3.0:
+install version 3.3.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.3.0
+   VERSION=v3.3.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libsha256/releases/download/$VERSION/libsha256.so -o /usr/local/lib/libsha256.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libsha256/$VERSION/include/sha256.h -o /usr/local/include/sha256.h
    ```
