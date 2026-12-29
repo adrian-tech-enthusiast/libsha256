@@ -53,6 +53,9 @@ uses libsha256 doesn't need it:
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | rotates the bits of a word, and gives the smaller of two sizes |
 
+Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
+`.github/build.sh` fetches it.
+
 ## Installation
 
 The newest version is on the
@@ -255,17 +258,9 @@ copies them.
 `block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
 gives them, and each comment has the number of its section or formula.
 
-## From version 2 to version 3
+## Upgrading
 
-The digest of a message is the same as before.
-
-| Version 2 | Version 3 |
-|---|---|
-| The fields of `struct sha256` were public, and a hasher could stand on the stack | `sha256_create()` makes every hasher; the compiler reports each other use |
-| After a refused piece, `sha256_update()` took the next ones, and `sha256_final()` gave a digest without the refused piece and returned 0 | Both return 1, and there is no digest: look at the status of `sha256_final()` |
-| `sha256_to_hex()` returned nothing | It returns 0, or 1 when a pointer is `NULL`; old calls still compile |
-| `sha256_to_hex()` with one buffer for the digest and the text wrote a wrong text | The text is right |
-| `SHA256_STATE_WORDS` was in the header | It isn't any more; the compiler reports each use |
+[UPGRADING.md](UPGRADING.md) says what a program has to change for each new major version.
 
 ## Contributing
 
