@@ -6,12 +6,15 @@
  * it never got, with create_hasher_behind().
  */
 
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/sha256.h"
+#include "../src/hasher.h"
 #include "hashing.h"
 #include "refusal_unit_tests.h"
 
@@ -275,6 +278,36 @@ static int check_refused_messages(void) {
   return failures + unit_test_report("sha256_hash()", status == 1, "it refuses to work without a place for the digest");
 }
 
+/**
+ * Check a stream with the last bytes of the longest message, and one with a byte more. Nobody can
+ * feed the bytes before.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_longest_stream(void) {
+  FILE *stream = tmpfile();
+  if (stream == NULL) {
+    return unit_test_report("the longest stream", 0, "the test's own file");
+  }
+  static const uint64_t missing_counts[] = {3, 2};
+  size_t written_length = fwrite(abc, 1, sizeof(abc), stream);
+  int failures = unit_test_report("the longest stream", written_length == sizeof(abc), "its last three bytes are in a file");
+  for (size_t i = 0; i < sizeof(missing_counts) / sizeof(missing_counts[0]); i++) {
+    int seek_status = fseek(stream, 0, SEEK_SET);
+    struct sha256 *hasher = create_hasher_behind(LONGEST_LENGTH - missing_counts[i]);
+    errno = 0;
+    int status = sha256_internal_take_stream(hasher, stream);
+    int expected_status = (missing_counts[i] == 3) ? 0 : 1;
+    int expected_error = (expected_status == 0) ? 0 : EFBIG;
+    int is_right = seek_status == 0 && status == expected_status && errno == expected_error;
+    failures += unit_test_report("three bytes of a stream", is_right, (expected_status == 0) ? "they fill the longest message" : "they are refused when only two fit");
+    sha256_destroy(hasher);
+  }
+  (void)fclose(stream); // It was only read since fseek().
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_refusal_unit_tests(void) {
   int failures = 0;
@@ -284,6 +317,7 @@ int run_refusal_unit_tests(void) {
   }
   failures += check_refused_messages();
   failures += check_longest_message();
+  failures += check_longest_stream();
   failures += check_null();
   failures += check_null_text();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

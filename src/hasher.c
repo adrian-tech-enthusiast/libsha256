@@ -5,8 +5,10 @@
  * The numbers in the comments are the sections of FIPS 180-4.
  */
 
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <allocator.h>
 #include <num.h>
@@ -22,6 +24,11 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 b
  * Where the length of the message stands in the last block: in its last 8 bytes (5.1.1).
  */
 #define LENGTH_OFFSET (SHA256_BLOCK_SIZE - 8)
+
+/**
+ * How many bytes of a stream are read at once.
+ */
+#define STREAM_PIECE_SIZE 4096
 
 /**
  * The eight initial hash values (FIPS 180-4, 5.3.3): the first 32 bits of
@@ -262,6 +269,43 @@ int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGES
   struct sha256 hasher;
   reset_hasher(&hasher);
   if (sha256_update(&hasher, data, length) != 0) {
+    return 1;
+  }
+  return sha256_final(&hasher, digest_out);
+}
+
+/** {@inheritdoc} */
+int sha256_internal_take_stream(struct sha256 *hasher, FILE *stream) {
+  uint8_t piece[STREAM_PIECE_SIZE];
+  size_t length = sizeof(piece);
+
+  // A piece that isn't full is the last one: the stream has ended, or the read has failed.
+  while (length == sizeof(piece)) {
+    length = fread(piece, 1, sizeof(piece), stream);
+    if (ferror(stream) != 0) {
+      return 1;
+    }
+    if (sha256_update(hasher, piece, length) != 0) {
+      errno = EFBIG;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/** {@inheritdoc} */
+int sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+  if (stream == NULL || digest_out == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  if (ferror(stream) != 0) {
+    errno = EIO;
+    return 1;
+  }
+  struct sha256 hasher;
+  reset_hasher(&hasher);
+  if (sha256_internal_take_stream(&hasher, stream) != 0) {
     return 1;
   }
   return sha256_final(&hasher, digest_out);

@@ -11,6 +11,7 @@
 #include "digest_unit_tests.h"
 #include "hex_unit_tests.h"
 #include "refusal_unit_tests.h"
+#include "stream_unit_tests.h"
 
 /**
  * Run every group. A group that leaves a block of memory fails.
@@ -27,6 +28,7 @@ int main(void) {
   }
   static const struct unit_test_group groups[] = {
     {"the digests", run_digest_unit_tests},
+    {"the digest of a stream", run_stream_unit_tests},
     {"the text of a digest", run_hex_unit_tests},
     {"the refusals", run_refusal_unit_tests},
     {"missing memory", run_allocation_unit_tests},
