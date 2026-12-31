@@ -53,7 +53,7 @@ static enum allocator_job_result hash_twice(void *context) {
 }
 
 /**
- * Check that sha256_hash() asks for no memory.
+ * Check that sha256_hash() and sha256_hash_hex() ask for no memory.
  *
  * @param const struct allocator_counter *counter
  *   The counter of the program.
@@ -65,13 +65,15 @@ static int check_no_request(const struct allocator_counter *counter) {
   const uint8_t message[] = {'a', 'b', 'c'};
   uint8_t digest[SHA256_DIGEST_SIZE];
   size_t earlier_count = allocator_counter_calls(counter);
+  char hex[SHA256_HEX_SIZE];
   int status = sha256_hash(message, sizeof(message), digest);
+  int text_status = sha256_hash_hex(message, sizeof(message), hex);
   size_t later_count = allocator_counter_calls(counter);
-  return unit_test_report("sha256_hash()", status == 0 && later_count == earlier_count, "it asks for no memory");
+  return unit_test_report("sha256_hash() and sha256_hash_hex()", status == 0 && text_status == 0 && later_count == earlier_count, "they ask for no memory");
 }
 
 /**
- * Check that sha256_hash_stream() asks for no memory.
+ * Check that sha256_hash_stream() and sha256_hash_stream_hex() ask for no memory.
  *
  * @param const struct allocator_counter *counter
  *   The counter of the program.
@@ -86,10 +88,12 @@ static int check_no_request_for_stream(const struct allocator_counter *counter) 
   }
   uint8_t digest[SHA256_DIGEST_SIZE];
   size_t earlier_count = allocator_counter_calls(counter);
+  char hex[SHA256_HEX_SIZE];
   int status = sha256_hash_stream(stream, digest);
+  int text_status = sha256_hash_stream_hex(stream, hex);
   size_t later_count = allocator_counter_calls(counter);
   (void)fclose(stream); // It was only read.
-  return unit_test_report("sha256_hash_stream()", status == 0 && later_count == earlier_count, "it asks for no memory");
+  return unit_test_report("sha256_hash_stream() and sha256_hash_stream_hex()", status == 0 && text_status == 0 && later_count == earlier_count, "they ask for no memory");
 }
 
 /** {@inheritdoc} */

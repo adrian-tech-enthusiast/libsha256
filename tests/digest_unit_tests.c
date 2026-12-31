@@ -320,11 +320,37 @@ static int check_one_call(void) {
   return failures + unit_test_report("sha256_hash()", status == 0 && difference == 0, "the data may be NULL when the length is 0");
 }
 
+/**
+ * Check sha256_hash_hex() with each message of the table, and without one. The place for the
+ * text is full of another character before, so a zero byte that was there by chance can't pass.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_one_call_for_text(void) {
+  static uint8_t message[MOST_REPEATS];
+  char hex[SHA256_HEX_SIZE];
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(digest_cases) / sizeof(digest_cases[0]); i++) {
+    const struct digest_case *answer = &digest_cases[i];
+    size_t length = write_message(answer, message);
+    memset(hex, 'x', sizeof(hex));
+    int status = sha256_hash_hex(message, length, hex);
+    int difference = memcmp(hex, answer->expected, sizeof(hex));
+    failures += unit_test_report(answer->name, status == 0 && difference == 0, "sha256_hash_hex() writes the same digest");
+  }
+  memset(hex, 'x', sizeof(hex));
+  int status = sha256_hash_hex(NULL, 0, hex);
+  int difference = memcmp(hex, digest_cases[0].expected, sizeof(hex));
+  return failures + unit_test_report("sha256_hash_hex()", status == 0 && difference == 0, "the data may be NULL when the length is 0");
+}
+
 /** {@inheritdoc} */
 int run_digest_unit_tests(void) {
   int failures = check_digests();
   failures += check_final_texts();
   failures += check_one_call();
+  failures += check_one_call_for_text();
   failures += check_every_length();
   failures += check_every_cut();
   failures += check_no_bytes();

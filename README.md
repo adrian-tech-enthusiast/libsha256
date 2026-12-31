@@ -11,9 +11,11 @@ together one by one, so the result is the same on every machine.
 
 ## Features
 
-- **One call for a message in memory:** `sha256_hash()` gives its digest, and asks for no memory.
-- **One call for an open file:** `sha256_hash_stream()` reads a stream to its end, also a pipe or
-  the standard input. A read that fails gives an error, and never the digest of a part.
+- **One call for a message in memory:** `sha256_hash_hex()` gives its digest as a text, and
+  `sha256_hash()` as 32 bytes. Neither asks for memory.
+- **One call for an open file:** `sha256_hash_stream_hex()` and `sha256_hash_stream()` read a stream
+  to its end, also a pipe or the standard input. A read that fails gives an error, and never the
+  digest of a part.
 - **Streaming:** give the hasher the bytes of a file in pieces of any size. The same message gives
   the same digest, however it is split.
 - **Reusable:** `sha256_final()` writes the digest and resets the hasher, so one hasher serves many
@@ -94,7 +96,6 @@ To build the library yourself, clone the repository, run `.github/build.sh`, and
 ### Example 1: hash a message in memory
 
 ```c
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -105,10 +106,9 @@ int main(void) {
   const char *message = "abc";
   size_t length = strlen(message);
 
-  // Take its digest, and write it as a text.
-  uint8_t digest[SHA256_DIGEST_SIZE];
+  // Take its digest as a text.
   char hex[SHA256_HEX_SIZE];
-  if (sha256_hash(message, length, digest) != 0 || sha256_to_hex(digest, hex) != 0) {
+  if (sha256_hash_hex(message, length, hex) != 0) {
     fprintf(stderr, "Error: Could not hash the message.\n");
     return EXIT_FAILURE;
   }
@@ -127,7 +127,6 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 ### Example 2: hash a file
 
 ```c
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sha256.h>
@@ -140,20 +139,14 @@ int main(void) {
     return EXIT_FAILURE;
   }
 
-  // Take the digest of all its bytes.
-  uint8_t digest[SHA256_DIGEST_SIZE];
-  if (sha256_hash_stream(stream, digest) != 0) {
+  // Take the digest of all its bytes as a text.
+  char hex[SHA256_HEX_SIZE];
+  if (sha256_hash_stream_hex(stream, hex) != 0) {
     perror("Error: Could not hash example.txt");
     fclose(stream);
     return EXIT_FAILURE;
   }
   fclose(stream);
-
-  // Write it as a text.
-  char hex[SHA256_HEX_SIZE];
-  if (sha256_to_hex(digest, hex) != 0) {
-    return EXIT_FAILURE;
-  }
   printf("%s\n", hex);
 
   return EXIT_SUCCESS;
@@ -214,7 +207,9 @@ Each function is described in [`include/sha256.h`](include/sha256.h).
 | Function | What it does |
 |---|---|
 | `int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of a message in memory, and returns 0. Returns 1 and writes nothing for a length without data, for a message of more than 2^61 - 1 bytes, and without a place for the digest. |
+| `int sha256_hash_hex(const void *data, size_t length, char hex_out[SHA256_HEX_SIZE])` | Does what `sha256_hash()` and `sha256_to_hex()` do, in one call. Returns 1 and writes nothing in the cases of `sha256_hash()`. |
 | `int sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the bytes from where the stream stands to its end, and returns 0. Returns 1 and writes nothing when a read fails, for more than 2^61 - 1 bytes, and when a pointer is `NULL`; `errno` has the reason. |
+| `int sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE])` | Does what `sha256_hash_stream()` and `sha256_to_hex()` do, in one call. Returns 1 and writes nothing in the cases of `sha256_hash_stream()`, with the same reason in `errno`. |
 | `struct sha256* sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
 | `void sha256_destroy(struct sha256 *hasher)` | Frees a hasher; `NULL` does nothing. |
 | `int sha256_update(struct sha256 *hasher, const void *data, size_t length)` | Takes the next piece of the message, of any size, and returns 0. Returns 1 without a hasher, for a length without data, and for a message of more than 2^61 - 1 bytes. After that, every further piece of this message is refused too. |
@@ -232,18 +227,19 @@ The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and 
 |---|---|
 | `hasher.c` | takes a message in pieces, also from a stream, cuts it into blocks, pads the last one, and gives the digest |
 | `block.c` | changes the hash value by one block, in the 64 rounds of the standard |
-| `hex.c` | writes a digest as a text, also as the end of a message, and reads such a text |
+| `hex.c` | writes a digest as a text, also that of a whole message, and reads such a text |
 
-`hasher.c` calls `block.c`, and `hex.c` calls `hasher.c` to end a message. `hasher.h` says what a
-hasher holds.
+`hasher.c` calls `block.c`, and `hex.c` calls `hasher.c` for the digest of a message. `hasher.h`
+says what a hasher holds.
 
 **The way of a message:** `sha256_update()` collects its bytes in the hasher. Each time 64 of them
 are there, `block.c` changes the hash value by them. Whole blocks go to it directly, without a copy.
 `sha256_final()` adds the padding and the length of the message, sends the last block, and writes
 the hash value as the digest. `sha256_to_hex()` makes a text of it, and `sha256_final_hex()` does
 both. `sha256_hash()` and `sha256_hash_stream()` go this whole way in one call, with a hasher of
-their own that needs no block of memory. `sha256_read_hex()` goes the other way only as far as the
-text: it checks the digits, and copies them.
+their own that needs no block of memory. `sha256_hash_hex()` and `sha256_hash_stream_hex()` also
+make the text. `sha256_read_hex()` goes the other way only as far as the text: it checks the digits,
+and copies them.
 
 `block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
 gives them, and each comment has the number of its section or formula.

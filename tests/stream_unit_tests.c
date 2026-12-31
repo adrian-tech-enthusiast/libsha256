@@ -277,6 +277,34 @@ static int check_texts(void) {
 }
 
 /**
+ * Check the digests of the texts, written as a text by one call. The place for it is full of
+ * another character before, so a zero byte that was there by chance can't pass.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_texts_in_one_call(void) {
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(text_cases) / sizeof(text_cases[0]); i++) {
+    const struct text_case *test = &text_cases[i];
+    size_t length = strlen(test->text);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "a stream of %zu bytes, from the byte %zu on", length, test->start); // It fits.
+    FILE *stream = open_file_with(test->text, length, test->start);
+    if (stream == NULL) {
+      return failures + unit_test_report(name, 0, "the test's own file");
+    }
+    char hex[SHA256_HEX_SIZE];
+    memset(hex, 'x', sizeof(hex));
+    int status = sha256_hash_stream_hex(stream, hex);
+    int difference = memcmp(hex, test->expected, sizeof(hex));
+    failures += unit_test_report(name, status == 0 && difference == 0, "sha256_hash_stream_hex() writes the same digest");
+    (void)fclose(stream); // It was only read since fseek().
+  }
+  return failures;
+}
+
+/**
  * Check the digest of the same bytes in a file, in a pipe and in memory, for each length.
  *
  * @return int
@@ -390,9 +418,68 @@ static int check_missing_place(void) {
   return unit_test_report("no place for the digest", status == 1 && error_number == EINVAL && place == 1, "it is refused, and nothing is read");
 }
 
+/**
+ * Check that sha256_hash_stream_hex() refuses a stream with the reason of sha256_hash_stream(),
+ * and leaves the text alone.
+ *
+ * @param FILE *stream
+ *   The stream, or NULL.
+ * @param int expected_error
+ *   The reason in errno.
+ * @param const char *name
+ *   What is wrong with it.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_text(FILE *stream, int expected_error, const char *name) {
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  errno = 0;
+  int status = sha256_hash_stream_hex(stream, hex);
+  int error_number = errno;
+  int difference = strcmp(hex, "untouched");
+  return unit_test_report("sha256_hash_stream_hex()", status == 1 && error_number == expected_error && difference == 0, name);
+}
+
+/**
+ * Check that sha256_hash_stream_hex() refuses a folder.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_folder(void) {
+  FILE *stream = fopen(".", "rb");
+  if (stream == NULL) {
+    return unit_test_report("sha256_hash_stream_hex()", 0, "a folder can be opened");
+  }
+  int failures = check_refused_text(stream, EISDIR, "it refuses a folder, and writes nothing");
+  (void)fclose(stream); // It was only read.
+  return failures;
+}
+
+/**
+ * Check a call without a place for the text: the stream stays where it is.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_missing_place_for_text(void) {
+  FILE *stream = open_file_with("abc", 3, 1);
+  if (stream == NULL) {
+    return unit_test_report("no place for the text", 0, "the test's own file");
+  }
+  errno = 0;
+  int status = sha256_hash_stream_hex(stream, NULL);
+  int error_number = errno;
+  long place = ftell(stream);
+  (void)fclose(stream); // It was only read since fseek().
+  return unit_test_report("no place for the text", status == 1 && error_number == EINVAL && place == 1, "it is refused, and nothing is read");
+}
+
 /** {@inheritdoc} */
 int run_stream_unit_tests(void) {
   int failures = check_texts();
+  failures += check_texts_in_one_call();
   failures += check_lengths();
   failures += check_failure_in_the_middle();
   failures += check_refusal(NULL, EINVAL, "no stream");
@@ -400,5 +487,8 @@ int run_stream_unit_tests(void) {
   failures += check_refused_file("/dev/null", "wb", EBADF, "a stream that is only open to write");
   failures += check_earlier_failure();
   failures += check_missing_place();
+  failures += check_refused_text(NULL, EINVAL, "it refuses to work without a stream");
+  failures += check_refused_folder();
+  failures += check_missing_place_for_text();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

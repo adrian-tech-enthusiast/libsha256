@@ -68,6 +68,23 @@
 int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
+ * Give the digest of a message that is in memory as a text: sha256_hash() and sha256_to_hex() in
+ * one call, for a program that has no use for the 32 bytes.
+ *
+ * @param const void *data
+ *   The bytes of the message. NULL is allowed when the length is 0.
+ * @param size_t length
+ *   Their number, at most 2^61 - 1, as for sha256_update().
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte.
+ *
+ * @return int
+ *   0 on success. 1 for a length without data, for a message that is too long, and without a
+ *   place for the text; nothing is written then.
+ */
+int sha256_hash_hex(const void *data, size_t length, char hex_out[SHA256_HEX_SIZE]);
+
+/**
  * Give the digest of the bytes from where a stream stands to its end, without a block of memory.
  *
  * It never goes back to the start. So a pipe and the standard input work too, and a program that
@@ -87,6 +104,22 @@ int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGES
  *   than 2^61 - 1 bytes, and EINVAL when one of the two is NULL.
  */
 int sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE]);
+
+/**
+ * Give the digest of the bytes from where a stream stands to its end as a text:
+ * sha256_hash_stream() and sha256_to_hex() in one call.
+ *
+ * @param FILE *stream
+ *   The stream, as sha256_hash_stream() takes it. Afterwards it stands at its end, and the caller
+ *   closes it.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte.
+ *
+ * @return int
+ *   0 on success. Otherwise 1, and nothing is written. errno has the reason then, as
+ *   sha256_hash_stream() gives it: EINVAL when one of the two is NULL, and then nothing is read.
+ */
+int sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE]);
 
 /**
  * A hasher: the hash of the bytes so far, and those that don't fill a block yet.

@@ -294,6 +294,39 @@ static int check_refused_messages(void) {
 }
 
 /**
+ * Check a message that sha256_hash_hex() has to refuse: it writes nothing.
+ *
+ * @param const uint8_t *data
+ *   The bytes, or NULL.
+ * @param size_t length
+ *   Their number.
+ * @param const char *name
+ *   What is wrong with them.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_text(const uint8_t *data, size_t length, const char *name) {
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  int status = sha256_hash_hex(data, length, hex);
+  int difference = strcmp(hex, "untouched");
+  return unit_test_report("sha256_hash_hex()", status == 1 && difference == 0, name);
+}
+
+/**
+ * Check that sha256_hash_hex() refuses what sha256_hash() refuses.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_refused_texts(void) {
+  int failures = check_refused_text(NULL, 3, "it refuses a length without data, and writes nothing");
+  failures += check_refused_text(abc, (size_t)LONGEST_LENGTH + 1, "it refuses a message of one byte too many, and writes nothing");
+  int status = sha256_hash_hex(abc, sizeof(abc), NULL);
+  return failures + unit_test_report("sha256_hash_hex()", status == 1, "it refuses to work without a place for the text");
+}
+
+/**
  * Check a stream with the last bytes of the longest message, and one with a byte more. Nobody can
  * feed the bytes before.
  *
@@ -331,6 +364,7 @@ int run_refusal_unit_tests(void) {
     failures += check_text_after_refusal(&refused_pieces[i]);
   }
   failures += check_refused_messages();
+  failures += check_refused_texts();
   failures += check_longest_message();
   failures += check_longest_stream();
   failures += check_null();
