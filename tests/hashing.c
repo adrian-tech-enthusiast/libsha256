@@ -25,11 +25,10 @@
 #include "hashing.h"
 
 /** {@inheritdoc} */
-struct sha256* create_hasher_behind(uint64_t length) {
-  struct sha256 *hasher = sha256_create();
-  if (hasher != NULL) {
-    hasher->total_length = length;
-  }
+struct sha256 start_hasher_behind(uint64_t length) {
+  struct sha256 hasher = sha256_start();
+  sha256_internal_begin_message(&hasher);
+  hasher.total_length = length;
   return hasher;
 }
 
