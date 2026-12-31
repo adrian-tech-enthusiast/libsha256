@@ -35,6 +35,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "sha256_status_codes.h"
 
 /**
  * The size of a digest in bytes: 256 bits (FIPS 180-4, figure 1).
@@ -61,11 +62,10 @@
  * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
  *   Receives the 32 bytes of the digest. sha256_to_hex() makes a text of them.
  *
- * @return int
- *   0 on success. 1 for a length without data, for a message that is too long, and without a
- *   place for the digest; nothing is written then.
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT or SHA256_TOO_LARGE.
  */
-int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
+enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
  * Give the digest of the bytes from where a stream stands to its end, without a block of memory.
@@ -80,13 +80,16 @@ int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGES
  *   The stream, open to read. On a system that changes the ends of lines, open it with "rb".
  * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
  *   Receives the 32 bytes of the digest. sha256_to_hex() makes a text of them.
+ * @param int *system_error_out
+ *   Receives the system's number for the reason, for strerror(): that of the read that failed,
+ *   such as EISDIR for a folder, and EIO when an earlier one had failed. It is 0 after every
+ *   answer but SHA256_READ_FAILED. NULL when the caller has no use for it.
  *
- * @return int
- *   0 on success. Otherwise 1, and nothing is written. errno has the reason then: that of the read
- *   that failed, such as EISDIR for a folder, EIO when an earlier one had failed, EFBIG for more
- *   than 2^61 - 1 bytes, and EINVAL when one of the two is NULL.
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT, SHA256_TOO_LARGE or SHA256_READ_FAILED. After
+ *   SHA256_BAD_ARGUMENT, nothing is read.
  */
-int sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE]);
+enum sha256_status sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE], int *system_error_out);
 
 /**
  * A hasher: the hash of the bytes so far, and those that don't fill a block yet.
@@ -117,9 +120,9 @@ void sha256_destroy(struct sha256 *hasher);
  * The pieces may have any size: the same bytes in the same order give the same digest,
  * however they are split. A piece without bytes changes nothing.
  *
- * A piece can be refused, for the reasons below. The digest of the others would be that of
- * another message. So the hasher remembers a refusal: it refuses every further piece of this
- * message too, and sha256_final() gives no digest.
+ * After a refused piece, the digest of the others would be that of another message. So the hasher
+ * remembers the first refusal: every further piece of this message and the call for its digest
+ * have the same answer, and a caller can look at that last one alone.
  *
  * @param struct sha256 *hasher
  *   The hasher.
@@ -129,11 +132,10 @@ void sha256_destroy(struct sha256 *hasher);
  *   The number of bytes. All pieces together have at most 2^61 - 1, because the standard
  *   ends a message at 2^64 - 1 bits (FIPS 180-4, 1).
  *
- * @return int
- *   0 on success. 1 without a hasher, for a length without data, for a message that would
- *   be too long, and after a refused piece.
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT or SHA256_TOO_LARGE.
  */
-int sha256_update(struct sha256 *hasher, const void *data, size_t length);
+enum sha256_status sha256_update(struct sha256 *hasher, const void *data, size_t length);
 
 /**
  * Finish the message and write its digest.
@@ -141,19 +143,19 @@ int sha256_update(struct sha256 *hasher, const void *data, size_t length);
  * Afterwards the hasher is ready for another message. So a second call right behind the
  * first one gives the digest of the message without bytes.
  *
- * When a piece of the message was refused, there is no digest: the call returns 1 and
- * writes nothing. The hasher is ready for another message then, too.
+ * When a piece of the message was refused, there is no digest, and nothing is written. The hasher
+ * is ready for another message then, too.
  *
  * @param struct sha256 *hasher
  *   The hasher.
  * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
  *   Receives the 32 bytes of the digest.
  *
- * @return int
- *   0 on success. 1 when a piece was refused. 1 also when one of the two is NULL; the
- *   message stays then, and the call can be made again.
+ * @return enum sha256_status
+ *   SHA256_OK, or the answer for the piece that was refused. SHA256_BAD_ARGUMENT also when one of
+ *   the two is NULL; the message stays then, and the call can be made again.
  */
-int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]);
+enum sha256_status sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
  * Write a digest as a text: 64 digits, in lowercase as sha256sum prints them.
@@ -163,10 +165,10 @@ int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]);
  * @param char hex_out[SHA256_HEX_SIZE]
  *   Receives the text and its zero byte. It may overlap the digest, which is read first.
  *
- * @return int
- *   0 on success. 1 when one of the two is NULL; nothing is written then.
+ * @return enum sha256_status
+ *   SHA256_OK or SHA256_BAD_ARGUMENT.
  */
-int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]);
+enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]);
 
 /**
  * Read a digest that stands as a text at the beginning of another text, such as most lines
@@ -190,11 +192,10 @@ int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_
  * @param const char **rest_out
  *   Receives the place in the text behind the digits.
  *
- * @return int
- *   0 on success. 1 when the text begins with something else, or when one of the three is
- *   NULL; nothing is written then.
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT, or SHA256_WRONG_FORM when the text begins with something else.
  */
-int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out);
+enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out);
 
 /**
  * Finish the message and write its digest as a text: sha256_final() and sha256_to_hex() in
@@ -205,10 +206,9 @@ int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char 
  * @param char hex_out[SHA256_HEX_SIZE]
  *   Receives the 64 digits and their zero byte.
  *
- * @return int
- *   0 on success. 1 when a piece was refused. 1 also when one of the two is NULL; the
- *   message stays then, and the call can be made again. After each 1, nothing is written.
+ * @return enum sha256_status
+ *   The answers of sha256_final().
  */
-int sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE]);
+enum sha256_status sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE]);
 
 #endif // SHA256_H

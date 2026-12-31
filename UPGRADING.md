@@ -2,6 +2,17 @@
 
 What a program has to change for each new major version of libsha256, with the newest first.
 
+## From version 3 to version 4
+
+The digest of a message is the same as before.
+
+| Version 3 | Version 4 |
+|---|---|
+| Each call that can fail gave 0 or 1 | It gives an `enum sha256_status`, which says why. `SHA256_OK` is 0, so `== 0` still compiles; `== 1` finds only `SHA256_BAD_ARGUMENT`, so compare with `SHA256_OK` |
+| `sha256_hash_stream(stream, digest)` left its reason in `errno` | `sha256_hash_stream(stream, digest, &system_error)` writes the system's number into its last parameter, which may be `NULL`; the compiler reports each old call |
+| A stream of more than 2^61 - 1 bytes gave `EFBIG`, and a missing pointer `EINVAL` | `SHA256_TOO_LARGE` and `SHA256_BAD_ARGUMENT` |
+| `sha256.h` was the only header | It includes `sha256_status_codes.h`, which has to be installed too |
+
 ## From version 2 to version 3
 
 The digest of a message is the same as before.

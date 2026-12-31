@@ -26,6 +26,7 @@
 #include <test.h>
 #include "../include/sha256.h"
 #include "allocation_unit_tests.h"
+#include "hashing.h"
 
 /**
  * Hash two messages with one hasher.
@@ -44,12 +45,10 @@ static enum allocator_job_result hash_twice(void *context) {
   }
   const uint8_t message[] = {'a', 'b', 'c'};
   uint8_t digest[SHA256_DIGEST_SIZE];
-  int status = sha256_update(hasher, message, sizeof(message));
-  status += sha256_final(hasher, digest);
-  status += sha256_update(hasher, message, sizeof(message));
-  status += sha256_final(hasher, digest);
+  enum sha256_status first_status = hash_at_once(hasher, message, sizeof(message), digest);
+  enum sha256_status second_status = hash_at_once(hasher, message, sizeof(message), digest);
   sha256_destroy(hasher);
-  return (status == 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  return (first_status == SHA256_OK && second_status == SHA256_OK) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -65,9 +64,9 @@ static int check_no_request(const struct allocator_counter *counter) {
   const uint8_t message[] = {'a', 'b', 'c'};
   uint8_t digest[SHA256_DIGEST_SIZE];
   size_t earlier_count = allocator_counter_calls(counter);
-  int status = sha256_hash(message, sizeof(message), digest);
+  enum sha256_status status = sha256_hash(message, sizeof(message), digest);
   size_t later_count = allocator_counter_calls(counter);
-  return unit_test_report("sha256_hash()", status == 0 && later_count == earlier_count, "it asks for no memory");
+  return unit_test_report("sha256_hash()", status == SHA256_OK && later_count == earlier_count, "it asks for no memory");
 }
 
 /**
@@ -86,10 +85,10 @@ static int check_no_request_for_stream(const struct allocator_counter *counter) 
   }
   uint8_t digest[SHA256_DIGEST_SIZE];
   size_t earlier_count = allocator_counter_calls(counter);
-  int status = sha256_hash_stream(stream, digest);
+  enum sha256_status status = sha256_hash_stream(stream, digest, NULL);
   size_t later_count = allocator_counter_calls(counter);
   (void)fclose(stream); // It was only read.
-  return unit_test_report("sha256_hash_stream()", status == 0 && later_count == earlier_count, "it asks for no memory");
+  return unit_test_report("sha256_hash_stream()", status == SHA256_OK && later_count == earlier_count, "it asks for no memory");
 }
 
 /** {@inheritdoc} */
