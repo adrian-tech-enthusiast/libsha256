@@ -15,17 +15,23 @@
 
 /**
  * @file hex_unit_tests.c
- * @brief The unit tests of sha256_to_hex() and sha256_read_hex().
+ * @brief The unit tests of sha256_to_hex(), sha256_read_hex() and sha256_read_whole_hex().
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/sha256.h"
 #include "hex_unit_tests.h"
+
+/**
+ * Room for the name of a check, which can have the longest text of the table in it.
+ */
+#define NAME_SIZE 256
 
 /**
  * A digest that has every digit in both halves of a byte.
@@ -172,9 +178,10 @@ static int check_reading(void) {
     const char *rest = "untouched";
     enum sha256_status status = sha256_read_hex(known->text, hex, &rest);
     const char *expected_hex = is_digest ? digest_hex : untouched_hex;
-    const char *expected_rest = is_digest ? known->rest : "untouched";
+    const char *expected_rest = is_digest ? known->rest : "no rest";
+    const char *read_rest = (rest != NULL) ? rest : "no rest";
     int hex_difference = memcmp(hex, expected_hex, sizeof(hex));
-    int rest_difference = strcmp(rest, expected_rest);
+    int rest_difference = strcmp(read_rest, expected_rest);
     bool is_right = hex_difference == 0 && rest_difference == 0;
     failures += unit_test_report("sha256_read_hex()", status == expected_status && is_right, known->name);
   }
@@ -189,19 +196,62 @@ static int check_reading(void) {
  */
 static int check_reading_arguments(void) {
   char hex[SHA256_HEX_SIZE] = "untouched";
-  const char *rest = NULL;
+  const char *rest = "untouched";
+  const char *other_rest = "untouched";
   enum sha256_status no_text = sha256_read_hex(NULL, hex, &rest);
-  enum sha256_status no_place = sha256_read_hex(digest_hex, NULL, &rest);
+  enum sha256_status no_place = sha256_read_hex(digest_hex, NULL, &other_rest);
   enum sha256_status no_rest = sha256_read_hex(digest_hex, hex, NULL);
   int difference = strcmp(hex, "untouched");
-  bool is_untouched = difference == 0 && rest == NULL;
+  bool has_no_rest = rest == NULL && other_rest == NULL;
   int failures = unit_test_report("sha256_read_hex()", no_text == SHA256_BAD_ARGUMENT, "it refuses to work without a text");
   failures += unit_test_report("sha256_read_hex()", no_place == SHA256_BAD_ARGUMENT, "it refuses to work without a place for the digest");
   failures += unit_test_report("sha256_read_hex()", no_rest == SHA256_BAD_ARGUMENT, "it refuses to work without a place for the rest");
-  failures += unit_test_report("sha256_read_hex()", is_untouched, "without an argument, it writes nothing");
+  failures += unit_test_report("sha256_read_hex()", difference == 0 && has_no_rest, "without an argument, there is no digest and no rest");
   enum sha256_status status = sha256_read_hex(digest_hex, hex, &rest);
   failures += unit_test_report("sha256_read_hex()", status == SHA256_OK && rest == &digest_hex[SHA256_HEX_SIZE - 1], "the rest is a place in the text itself");
   return failures;
+}
+
+/**
+ * Read every text of the table as one that has to be a digest and nothing else. After a refusal,
+ * the place for the digits must be as it was.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_reading_whole_texts(void) {
+  char untouched_hex[SHA256_HEX_SIZE];
+  memset(untouched_hex, 'x', sizeof(untouched_hex));
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(read_cases) / sizeof(read_cases[0]); i++) {
+    const struct read_case *known = &read_cases[i];
+    bool is_whole_digest = known->rest != NULL && known->rest[0] == '\0';
+    enum sha256_status expected_status = is_whole_digest ? SHA256_OK : SHA256_WRONG_FORM;
+    const char *expected_hex = is_whole_digest ? digest_hex : untouched_hex;
+    char hex[SHA256_HEX_SIZE];
+    memcpy(hex, untouched_hex, sizeof(hex));
+    enum sha256_status status = sha256_read_whole_hex(known->text, hex);
+    int difference = memcmp(hex, expected_hex, sizeof(hex));
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "%s: \"%s\"", is_whole_digest ? "it reads" : "it refuses, and writes nothing for", known->text); // It fits.
+    failures += unit_test_report("sha256_read_whole_hex()", status == expected_status && difference == 0, name);
+  }
+  return failures;
+}
+
+/**
+ * Check that a missing argument of sha256_read_whole_hex() is refused.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_reading_whole_arguments(void) {
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  enum sha256_status no_text = sha256_read_whole_hex(NULL, hex);
+  enum sha256_status no_place = sha256_read_whole_hex(digest_hex, NULL);
+  int difference = strcmp(hex, "untouched");
+  int failures = unit_test_report("sha256_read_whole_hex()", no_text == SHA256_BAD_ARGUMENT && difference == 0, "it refuses to work without a text, and writes nothing");
+  return failures + unit_test_report("sha256_read_whole_hex()", no_place == SHA256_BAD_ARGUMENT, "it refuses to work without a place for the digest");
 }
 
 /** {@inheritdoc} */
@@ -211,5 +261,7 @@ int run_hex_unit_tests(void) {
   failures += check_null();
   failures += check_reading();
   failures += check_reading_arguments();
+  failures += check_reading_whole_texts();
+  failures += check_reading_whole_arguments();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

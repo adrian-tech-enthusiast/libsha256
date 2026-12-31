@@ -132,11 +132,26 @@ enum sha256_status sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DI
 enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]);
 
 /**
- * Read a digest at the beginning of a longer text, such as most lines that sha256sum writes: the
- * digest, two characters, and the name of a file.
+ * Read a text that is a digest and nothing else.
  *
  * It takes only what sha256_to_hex() writes: 64 digits in lowercase. So one digest has one text,
  * and two of them can be compared as texts.
+ *
+ * @param const char *text
+ *   The text, with its zero byte at the end.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte. It must not overlap the text.
+ *
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT, or SHA256_WRONG_FORM when the text is something else or
+ *   something stands behind the digits.
+ */
+enum sha256_status sha256_read_whole_hex(const char *text, char hex_out[SHA256_HEX_SIZE]);
+
+/**
+ * Read a digest at the beginning of a longer text, such as most lines that sha256sum writes: the
+ * digest, two characters, and the name of a file. When the text should be a digest and nothing
+ * else, sha256_read_whole_hex() looks at the rest too.
  *
  * Two kinds of lines of sha256sum begin with something else, and are refused: with a backslash,
  * which stands before the digest when the name has a backslash or a line break in it, and with
@@ -150,8 +165,8 @@ enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char 
  * @param char hex_out[SHA256_HEX_SIZE]
  *   Receives the 64 digits and their zero byte. It must not overlap the text.
  * @param const char **rest_out
- *   Receives the place in the text behind the digits, for the caller to look at. When the digest
- *   has to be the whole text, the rest has to be empty.
+ *   Receives the place in the text behind the digits, for the caller to look at, or NULL after a
+ *   refusal.
  *
  * @return enum sha256_status
  *   SHA256_OK, SHA256_BAD_ARGUMENT, or SHA256_WRONG_FORM when the text begins with something else.

@@ -26,8 +26,9 @@ together one by one, so the result is the same on every machine.
   `sha256_final()` gives an error.
 - **Text output:** `sha256_final_hex()` ends a message with its digest as 64 characters, as
   `sha256sum` prints it. `sha256_to_hex()` makes the same text of a digest that you have already.
-- **Text input:** `sha256_read_hex()` reads the digest at the beginning of a line, for example from
-  a list of checksums. It refuses one that is too short, and the beginning of a longer hash.
+- **Text input:** `sha256_read_whole_hex()` reads a text that is a digest and nothing else, and
+  `sha256_read_hex()` the digest at the beginning of a line, for example from a list of checksums.
+  Both refuse one that is too short, and the beginning of a longer hash.
 - **Tested with NIST's examples:** `abc` and a message of 56 bytes, and also the empty message, a
   million times `a`, and the lengths around the edges of a block.
 
@@ -245,7 +246,8 @@ gcc -o my_program my_program.c -lsha256
 
 Each function is described in [`include/sha256.h`](include/sha256.h), and each status in
 [`include/sha256_status_codes.h`](include/sha256_status_codes.h), which the first one includes.
-After every answer but `SHA256_OK`, no digest and no text is written.
+After every answer but `SHA256_OK`, no digest and no text is written, and the place of a rest is
+`NULL`.
 
 | Function | What it does |
 |---|---|
@@ -254,6 +256,7 @@ After every answer but `SHA256_OK`, no digest and no text is written.
 | `enum sha256_status sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE], int *system_error_out)` | Writes the digest of the bytes from where the stream stands to its end, as a text. When a read fails, the last parameter has the system's number for the reason; it may be `NULL`. |
 | `enum sha256_status sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE], int *system_error_out)` | Does the same, and writes the 32 bytes. |
 | `enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte. The text may be written over the digest. |
+| `enum sha256_status sha256_read_whole_hex(const char *text, char hex_out[SHA256_HEX_SIZE])` | Reads a text that is a digest and nothing else. |
 | `enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out)` | Reads the digest at the beginning of a text, and writes it and the place behind it. A text that begins with something else, also with 65 digits, is refused. |
 | `struct sha256 sha256_start(void)` | Starts a hasher, for a message that comes in pieces. |
 | `enum sha256_status sha256_update(struct sha256 *hasher, const void *data, size_t length)` | Takes the next piece of the message, of any size. After a refused piece, every further one of this message has the same answer. |
@@ -291,7 +294,7 @@ the hash value as the digest. `sha256_to_hex()` makes a text of it, and `sha256_
 both. `sha256_hash()` and `sha256_hash_stream()` go this whole way in one call, with a hasher of
 their own. `sha256_hash_hex()` and `sha256_hash_stream_hex()` also
 make the text. `sha256_read_hex()` goes the other way only as far as the text: it checks the digits,
-and copies them.
+and copies them. `sha256_read_whole_hex()` calls it, and looks at the rest too.
 
 `block.c` reads like section 6.2.2 of the standard: its functions have the names that the standard
 gives them, and each comment has the number of its section or formula.
