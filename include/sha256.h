@@ -17,9 +17,10 @@
  * @file sha256.h
  * @brief SHA-256, written from scratch to FIPS 180-4.
  *
- * sha256_hash() gives the digest of a message that is in memory: 32 bytes. A hasher takes a
- * message in pieces of any size, such as the parts of a file. sha256_hash_stream() reads an open
- * file itself. The result doesn't depend on the byte order of the machine.
+ * Most programs need one call: sha256_hash_hex() gives the digest of a message in memory as a
+ * text, and sha256_hash_stream_hex() that of an open file. sha256_hash() and sha256_hash_stream()
+ * give the 32 bytes of the digest. A hasher takes a message in pieces of any size, such as the
+ * parts of a download. The result doesn't depend on the byte order of the machine.
  *
  * The usual order of the calls for a hasher is sha256_create(), sha256_update() for each
  * piece, sha256_final() or sha256_final_hex(), and sha256_destroy(). After the digest, the
@@ -53,6 +54,22 @@
 #define SHA256_HEX_SIZE 65
 
 /**
+ * Give the digest of a message in memory as a text: 64 digits, in lowercase as sha256sum prints
+ * them.
+ *
+ * @param const void *data
+ *   The bytes of the message. NULL is allowed when the length is 0.
+ * @param size_t length
+ *   How many there are.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte.
+ *
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT or SHA256_TOO_LARGE.
+ */
+enum sha256_status sha256_hash_hex(const void *data, size_t length, char hex_out[SHA256_HEX_SIZE]);
+
+/**
  * Give the digest of a message that is in memory, in one call and without a block of memory.
  *
  * @param const void *data
@@ -68,7 +85,7 @@
 enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
- * Give the digest of the bytes from where a stream stands to its end, without a block of memory.
+ * Give the digest of the bytes from where a stream stands to its end, as a text.
  *
  * It never goes back to the start. So a pipe and the standard input work too, and a program that
  * has read the first line of a file gets the digest of the rest. Afterwards the stream stands at
@@ -78,12 +95,28 @@ enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_o
  *
  * @param FILE *stream
  *   The stream, open to read. On a system that changes the ends of lines, open it with "rb".
- * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
- *   Receives the 32 bytes of the digest. sha256_to_hex() makes a text of them.
+ * @param char hex_out[SHA256_HEX_SIZE]
+ *   Receives the 64 digits and their zero byte.
  * @param int *system_error_out
  *   Receives the system's number for the reason, for strerror(): that of the read that failed,
  *   such as EISDIR for a folder, and EIO when an earlier one had failed. It is 0 after every
  *   answer but SHA256_READ_FAILED. NULL when the caller has no use for it.
+ *
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_BAD_ARGUMENT, SHA256_TOO_LARGE or SHA256_READ_FAILED. After
+ *   SHA256_BAD_ARGUMENT, nothing is read.
+ */
+enum sha256_status sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE], int *system_error_out);
+
+/**
+ * Give the digest of the bytes from where a stream stands to its end, as its 32 bytes.
+ *
+ * @param FILE *stream
+ *   The stream, as sha256_hash_stream_hex() takes it.
+ * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
+ *   Receives the 32 bytes of the digest.
+ * @param int *system_error_out
+ *   Receives the system's number for the reason, as sha256_hash_stream_hex() gives it, or NULL.
  *
  * @return enum sha256_status
  *   SHA256_OK, SHA256_BAD_ARGUMENT, SHA256_TOO_LARGE or SHA256_READ_FAILED. After

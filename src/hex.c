@@ -15,11 +15,12 @@
 
 /**
  * @file hex.c
- * @brief Write a digest as a text, and read such a text.
+ * @brief Write a digest as a text, also that of a whole message, and read such a text.
  */
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include "../include/sha256.h"
 
@@ -79,5 +80,21 @@ enum sha256_status sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_H
   }
   uint8_t digest[SHA256_DIGEST_SIZE];
   enum sha256_status status = sha256_final(hasher, digest);
+  return (status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : status;
+}
+
+/** {@inheritdoc} */
+enum sha256_status sha256_hash_hex(const void *data, size_t length, char hex_out[SHA256_HEX_SIZE]) {
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  enum sha256_status status = sha256_hash(data, length, digest);
+  return (status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : status;
+}
+
+/** {@inheritdoc} */
+enum sha256_status sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE], int *system_error_out) {
+  // Without a place for the text nothing is read: a pipe gives its bytes only once.
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  uint8_t *digest_place = (hex_out != NULL) ? digest : NULL;
+  enum sha256_status status = sha256_hash_stream(stream, digest_place, system_error_out);
   return (status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : status;
 }

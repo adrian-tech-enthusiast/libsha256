@@ -128,7 +128,7 @@ struct read_case {
 
 /**
  * The texts. Where one digit is wrong, the character before or behind a range of digits
- * stands there: "/" is before "0", ":" behind "9", "`" before "a", and "g" behind "f".
+ * stands there: "/" is before "0", ":" behind "9", the backquote before "a", and "g" behind "f".
  */
 static const struct read_case read_cases[] = {
   {"a digest alone is read", DIGITS_63 "c", ""},
