@@ -18,7 +18,6 @@
  * @brief Write a digest as a text, also that of a whole message, and read such a text.
  */
 
-#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -36,9 +35,9 @@ static const char hex_digits[] = "0123456789abcdef";
 static const char all_hex_digits[] = "0123456789abcdefABCDEF";
 
 /** {@inheritdoc} */
-int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]) {
+enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE]) {
   if (digest == NULL || hex_out == NULL) {
-    return 1;
+    return SHA256_BAD_ARGUMENT;
   }
 
   // The text may be written over the digest, so the digest is read first.
@@ -51,13 +50,13 @@ int sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_
     hex_out[2 * i + 1] = hex_digits[lower_half];
   }
   hex_out[2 * SHA256_DIGEST_SIZE] = '\0';
-  return 0;
+  return SHA256_OK;
 }
 
 /** {@inheritdoc} */
-int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out) {
+enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out) {
   if (text == NULL || hex_out == NULL || rest_out == NULL) {
-    return 1;
+    return SHA256_BAD_ARGUMENT;
   }
 
   // Both counts have to be 64: with 64 in lowercase, a digit in uppercase can still follow.
@@ -65,47 +64,37 @@ int sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char 
   size_t lowercase_count = strspn(text, hex_digits);
   size_t count = strspn(text, all_hex_digits);
   if (lowercase_count != digit_count || count != digit_count) {
-    return 1;
+    return SHA256_WRONG_FORM;
   }
   memcpy(hex_out, text, digit_count);
   hex_out[digit_count] = '\0';
   *rest_out = &text[digit_count];
-  return 0;
+  return SHA256_OK;
 }
 
 /** {@inheritdoc} */
-int sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE]) {
+enum sha256_status sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE]) {
   // Without a place for the text the message has to stay, so it isn't finished.
   if (hex_out == NULL) {
-    return 1;
+    return SHA256_BAD_ARGUMENT;
   }
   uint8_t digest[SHA256_DIGEST_SIZE];
-  int final_status = sha256_final(hasher, digest);
-  if (final_status != 0) {
-    return 1;
-  }
-  return sha256_to_hex(digest, hex_out);
+  enum sha256_status status = sha256_final(hasher, digest);
+  return (status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : status;
 }
 
 /** {@inheritdoc} */
-int sha256_hash_hex(const void *data, size_t length, char hex_out[SHA256_HEX_SIZE]) {
+enum sha256_status sha256_hash_hex(const void *data, size_t length, char hex_out[SHA256_HEX_SIZE]) {
   uint8_t digest[SHA256_DIGEST_SIZE];
-  if (sha256_hash(data, length, digest) != 0) {
-    return 1;
-  }
-  return sha256_to_hex(digest, hex_out);
+  enum sha256_status status = sha256_hash(data, length, digest);
+  return (status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : status;
 }
 
 /** {@inheritdoc} */
-int sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE]) {
+enum sha256_status sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE], int *system_error_out) {
   // Without a place for the text nothing is read: a pipe gives its bytes only once.
-  if (hex_out == NULL) {
-    errno = EINVAL;
-    return 1;
-  }
   uint8_t digest[SHA256_DIGEST_SIZE];
-  if (sha256_hash_stream(stream, digest) != 0) {
-    return 1;
-  }
-  return sha256_to_hex(digest, hex_out);
+  uint8_t *digest_place = (hex_out != NULL) ? digest : NULL;
+  enum sha256_status status = sha256_hash_stream(stream, digest_place, system_error_out);
+  return (status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : status;
 }

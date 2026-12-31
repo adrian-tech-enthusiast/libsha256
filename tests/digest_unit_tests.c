@@ -25,6 +25,7 @@
  * about 20 seconds.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -146,15 +147,15 @@ static int check_digest(struct sha256 *hasher, const struct digest_case *answer)
   static uint8_t message[MOST_REPEATS];
   size_t length = write_message(answer, message);
   char hex[SHA256_HEX_SIZE] = "";
-  int status = hash_in_pieces(hasher, message, length, MOST_REPEATS, hex);
-  int failures = unit_test_report(answer->name, status == 0, "the message is hashed at once");
+  enum sha256_status status = hash_in_pieces(hasher, message, length, MOST_REPEATS, hex);
+  int failures = unit_test_report(answer->name, status == SHA256_OK, "the message is hashed at once");
   failures += unit_test_text(answer->name, hex, answer->expected);
   for (size_t i = 0; i < sizeof(piece_sizes) / sizeof(piece_sizes[0]); i++) {
     status = hash_in_pieces(hasher, message, length, piece_sizes[i], hex);
     int difference = strcmp(hex, answer->expected);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "pieces of %zu bytes give the same digest", piece_sizes[i]);
-    failures += unit_test_report(answer->name, status == 0 && difference == 0, name);
+    failures += unit_test_report(answer->name, status == SHA256_OK && difference == 0, name);
   }
   return failures;
 }
@@ -188,19 +189,18 @@ static int check_every_length(void) {
   struct sha256 *hasher = sha256_create();
   struct sha256 *collector = sha256_create();
   uint8_t digest[SHA256_DIGEST_SIZE];
-  int status = 0;
+  size_t failed_count = 0;
   for (size_t length = 0; length <= LONGEST_SHORT_MESSAGE; length++) {
-    status += sha256_update(hasher, message, length);
-    status += sha256_final(hasher, digest);
-    status += sha256_update(collector, digest, sizeof(digest));
+    enum sha256_status hash_status = hash_at_once(hasher, message, length, digest);
+    enum sha256_status collect_status = sha256_update(collector, digest, sizeof(digest));
+    failed_count += (hash_status == SHA256_OK && collect_status == SHA256_OK) ? 0 : 1;
   }
   char hex[SHA256_HEX_SIZE] = "";
-  status += sha256_final(collector, digest);
-  status += sha256_to_hex(digest, hex);
+  enum sha256_status status = hash_in_pieces(collector, NULL, 0, 1, hex);
   sha256_destroy(hasher);
   sha256_destroy(collector);
   int difference = strcmp(hex, "1be2d7d291484baf4c78d463a65b40a26c255b1946e5205eac8edad606a76fdd");
-  return unit_test_report("one message of each length from 0 to 200 bytes", status == 0 && difference == 0, "all digests are right");
+  return unit_test_report("one message of each length from 0 to 200 bytes", failed_count == 0 && status == SHA256_OK && difference == 0, "all digests are right");
 }
 
 /**
@@ -216,13 +216,13 @@ static int check_every_cut(void) {
     message[i] = (uint8_t)i;
   }
   struct sha256 *hasher = sha256_create();
-  int wrong_count = 0;
+  size_t wrong_count = 0;
   for (size_t place = 0; place <= sizeof(message); place++) {
     char hex[SHA256_HEX_SIZE] = "";
-    int status = sha256_update(hasher, message, place);
-    status += hash_in_pieces(hasher, message + place, sizeof(message) - place, sizeof(message), hex);
+    enum sha256_status first_status = sha256_update(hasher, message, place);
+    enum sha256_status status = hash_in_pieces(hasher, message + place, sizeof(message) - place, sizeof(message), hex);
     int difference = strcmp(hex, "1901da1c9f699b48f6b2636e65cbf73abf99d0441ef67f5c540a42f7051dec6f");
-    wrong_count += (status == 0 && difference == 0) ? 0 : 1;
+    wrong_count += (first_status == SHA256_OK && status == SHA256_OK && difference == 0) ? 0 : 1;
   }
   sha256_destroy(hasher);
   return unit_test_report("200 different bytes", wrong_count == 0, "a cut at each place gives the same digest");
@@ -238,17 +238,19 @@ static int check_every_cut(void) {
 static int check_no_bytes(void) {
   const uint8_t bytes[] = {'a', 'b', 'c'};
   struct sha256 *hasher = sha256_create();
-  int status = sha256_update(hasher, bytes, 1);
-  status += sha256_update(hasher, NULL, 0);
-  status += sha256_update(hasher, bytes, 0);
+  enum sha256_status first_status = sha256_update(hasher, bytes, 1);
+  enum sha256_status null_status = sha256_update(hasher, NULL, 0);
+  enum sha256_status empty_status = sha256_update(hasher, bytes, 0);
+  bool is_taken = first_status == SHA256_OK && null_status == SHA256_OK && empty_status == SHA256_OK;
   char hex[SHA256_HEX_SIZE] = "";
-  status += hash_in_pieces(hasher, bytes + 1, 2, 2, hex);
+  enum sha256_status status = hash_in_pieces(hasher, bytes + 1, 2, 2, hex);
   int difference = strcmp(hex, digest_cases[1].expected);
-  int failures = unit_test_report("sha256_update()", status == 0 && difference == 0, "a piece without bytes changes nothing");
+  bool is_right = status == SHA256_OK && difference == 0;
+  int failures = unit_test_report("sha256_update()", is_taken && is_right, "a piece without bytes changes nothing");
 
   status = hash_in_pieces(hasher, NULL, 0, 1, hex);
   difference = strcmp(hex, digest_cases[0].expected);
-  failures += unit_test_report("sha256_final()", status == 0 && difference == 0, "a second call gives the digest of the message without bytes");
+  failures += unit_test_report("sha256_final()", status == SHA256_OK && difference == 0, "a second call gives the digest of the message without bytes");
   sha256_destroy(hasher);
   return failures;
 }
@@ -263,10 +265,10 @@ static int check_no_bytes(void) {
 static int check_long_length(void) {
   struct sha256 *hasher = create_hasher_behind(UINT64_C(0x0123456789abcdc0));
   char hex[SHA256_HEX_SIZE] = "";
-  int status = hash_in_pieces(hasher, NULL, 0, 1, hex);
+  enum sha256_status status = hash_in_pieces(hasher, NULL, 0, 1, hex);
   sha256_destroy(hasher);
   int difference = strcmp(hex, "14e29f5f71049569fe4c2dfbbd0aa6d24571afff9d5533b9781eebad8b9c114f");
-  return unit_test_report("sha256_final()", status == 0 && difference == 0, "it hashes all eight bytes of the length");
+  return unit_test_report("sha256_final()", status == SHA256_OK && difference == 0, "it hashes all eight bytes of the length");
 }
 
 /**
@@ -286,10 +288,11 @@ static int check_final_texts(void) {
     size_t length = write_message(answer, message);
     char hex[SHA256_HEX_SIZE];
     memset(hex, 'x', sizeof(hex));
-    int status = sha256_update(hasher, message, length);
-    status += sha256_final_hex(hasher, hex);
+    enum sha256_status update_status = sha256_update(hasher, message, length);
+    enum sha256_status status = sha256_final_hex(hasher, hex);
     int difference = memcmp(hex, answer->expected, sizeof(hex));
-    failures += unit_test_report(answer->name, status == 0 && difference == 0, "sha256_final_hex() writes the same digest");
+    bool is_right = update_status == SHA256_OK && status == SHA256_OK && difference == 0;
+    failures += unit_test_report(answer->name, is_right, "sha256_final_hex() writes the same digest");
   }
   sha256_destroy(hasher);
   return failures;
@@ -309,15 +312,15 @@ static int check_one_call(void) {
   for (size_t i = 0; i < sizeof(digest_cases) / sizeof(digest_cases[0]); i++) {
     const struct digest_case *answer = &digest_cases[i];
     size_t length = write_message(answer, message);
-    int status = sha256_hash(message, length, digest);
-    status += sha256_to_hex(digest, hex);
+    enum sha256_status status = sha256_hash(message, length, digest);
+    enum sha256_status hex_status = sha256_to_hex(digest, hex);
     int difference = strcmp(hex, answer->expected);
-    failures += unit_test_report(answer->name, status == 0 && difference == 0, "sha256_hash() gives the same digest");
+    failures += unit_test_report(answer->name, status == SHA256_OK && hex_status == SHA256_OK && difference == 0, "sha256_hash() gives the same digest");
   }
-  int status = sha256_hash(NULL, 0, digest);
-  status += sha256_to_hex(digest, hex);
+  enum sha256_status status = sha256_hash(NULL, 0, digest);
+  enum sha256_status hex_status = sha256_to_hex(digest, hex);
   int difference = strcmp(hex, digest_cases[0].expected);
-  return failures + unit_test_report("sha256_hash()", status == 0 && difference == 0, "the data may be NULL when the length is 0");
+  return failures + unit_test_report("sha256_hash()", status == SHA256_OK && hex_status == SHA256_OK && difference == 0, "the data may be NULL when the length is 0");
 }
 
 /**
@@ -335,14 +338,14 @@ static int check_one_call_for_text(void) {
     const struct digest_case *answer = &digest_cases[i];
     size_t length = write_message(answer, message);
     memset(hex, 'x', sizeof(hex));
-    int status = sha256_hash_hex(message, length, hex);
+    enum sha256_status status = sha256_hash_hex(message, length, hex);
     int difference = memcmp(hex, answer->expected, sizeof(hex));
-    failures += unit_test_report(answer->name, status == 0 && difference == 0, "sha256_hash_hex() writes the same digest");
+    failures += unit_test_report(answer->name, status == SHA256_OK && difference == 0, "sha256_hash_hex() writes the same digest");
   }
   memset(hex, 'x', sizeof(hex));
-  int status = sha256_hash_hex(NULL, 0, hex);
+  enum sha256_status status = sha256_hash_hex(NULL, 0, hex);
   int difference = memcmp(hex, digest_cases[0].expected, sizeof(hex));
-  return failures + unit_test_report("sha256_hash_hex()", status == 0 && difference == 0, "the data may be NULL when the length is 0");
+  return failures + unit_test_report("sha256_hash_hex()", status == SHA256_OK && difference == 0, "the data may be NULL when the length is 0");
 }
 
 /** {@inheritdoc} */
