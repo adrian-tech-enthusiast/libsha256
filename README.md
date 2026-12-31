@@ -20,8 +20,8 @@ together one by one, so the result is the same on every machine.
   `sha256_status_text()` has a sentence for each value.
 - **Streaming:** give the hasher the bytes of a file in pieces of any size. The same message gives
   the same digest, however it is split.
-- **Reusable:** `sha256_final()` writes the digest and resets the hasher, so one hasher serves many
-  messages.
+- **Nothing to free:** the hasher is a variable of your program, and no call asks for memory. After
+  `sha256_final()`, the same one is ready for another message.
 - **No digest of half a message:** when a piece is refused, the hasher remembers it, and
   `sha256_final()` gives an error.
 - **Text output:** `sha256_final_hex()` ends a message with its digest as 64 characters, as
@@ -46,14 +46,9 @@ bytes, and the standard also allows a message that ends in the middle of one.
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`. This library comes first:
+You need a C compiler, such as `gcc` or `clang`, and no other library.
 
-| Library | Version | What it does here |
-|---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.3.0) or later | gives the memory, and lets your program replace where it comes from |
-
-The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
-uses libsha256 doesn't need it:
+Only the build needs this one, which is only a header. `.github/build.sh` fetches it:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -85,10 +80,10 @@ install version 3.5.0:
    ```
 
 To put the library into your program instead, download `libsha256.a` from the same release, and
-`liballocator.a` from the one of liballocator, and link them in this order:
+link it:
 
 ```bash
-gcc -o my_program my_program.c libsha256.a liballocator.a
+gcc -o my_program my_program.c libsha256.a
 ```
 
 To build the library yourself, clone the repository, run `.github/build.sh`, and then
@@ -163,7 +158,45 @@ int main(void) {
 
 It prints what `sha256sum example.txt` prints for the file.
 
-### Example 3: read a line of a list of checksums
+### Example 3: hash data that comes in pieces
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sha256.h>
+
+int main(void) {
+  // The pieces, as a download would bring them.
+  static const char *const pieces[] = {"a", "b", "c"};
+  size_t piece_count = sizeof(pieces) / sizeof(pieces[0]);
+
+  // Give them to a hasher one after the other. It remembers a refusal: the last answer is enough.
+  struct sha256 hasher = sha256_start();
+  for (size_t i = 0; i < piece_count; i++) {
+    size_t length = strlen(pieces[i]);
+    (void)sha256_update(&hasher, pieces[i], length); // sha256_final_hex() has the same answer.
+  }
+  char hex[SHA256_HEX_SIZE];
+  enum sha256_status status = sha256_final_hex(&hasher, hex);
+  if (status != SHA256_OK) {
+    const char *reason = sha256_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
+    return EXIT_FAILURE;
+  }
+  printf("%s\n", hex);
+
+  return EXIT_SUCCESS;
+}
+```
+
+It prints the digest of `abc` again:
+
+```text
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+```
+
+### Example 4: read a line of a list of checksums
 
 A line that `sha256sum` prints has the digest, two spaces, and the name of the file. With `-b`, the
 second character is a star:
@@ -202,10 +235,10 @@ the digest stands at the end.
 
 ### Compiling
 
-Save an example as `my_program.c`, and link it with both libraries:
+Save an example as `my_program.c`, and link it with the library:
 
 ```bash
-gcc -o my_program my_program.c -lsha256 -lallocator
+gcc -o my_program my_program.c -lsha256
 ```
 
 ## API
@@ -220,13 +253,12 @@ After every answer but `SHA256_OK`, no digest and no text is written.
 | `enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the 32 bytes of the digest of a message in memory. |
 | `enum sha256_status sha256_hash_stream_hex(FILE *stream, char hex_out[SHA256_HEX_SIZE], int *system_error_out)` | Writes the digest of the bytes from where the stream stands to its end, as a text. When a read fails, the last parameter has the system's number for the reason; it may be `NULL`. |
 | `enum sha256_status sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE], int *system_error_out)` | Does the same, and writes the 32 bytes. |
-| `struct sha256* sha256_create(void)` | Creates a hasher, ready for the first message. Gives `NULL` when the memory is missing. |
-| `void sha256_destroy(struct sha256 *hasher)` | Frees a hasher; `NULL` does nothing. |
+| `enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte. The text may be written over the digest. |
+| `enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out)` | Reads the digest at the beginning of a text, and writes it and the place behind it. A text that begins with something else, also with 65 digits, is refused. |
+| `struct sha256 sha256_start(void)` | Starts a hasher, for a message that comes in pieces. |
 | `enum sha256_status sha256_update(struct sha256 *hasher, const void *data, size_t length)` | Takes the next piece of the message, of any size. After a refused piece, every further one of this message has the same answer. |
 | `enum sha256_status sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE])` | Writes the digest of the message, and makes the hasher ready for another one. When a piece was refused, it has the answer for that one. |
 | `enum sha256_status sha256_final_hex(struct sha256 *hasher, char hex_out[SHA256_HEX_SIZE])` | Does what `sha256_final()` and `sha256_to_hex()` do, in one call. |
-| `enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char hex_out[SHA256_HEX_SIZE])` | Writes a digest as 64 lowercase digits and the zero byte. The text may be written over the digest. |
-| `enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out)` | Reads the digest at the beginning of a text, and writes it and the place behind it. A text that begins with something else, also with 65 digits, is refused. |
 | `const char* sha256_status_text(enum sha256_status status)` | Gives the sentence for a status. |
 
 | Status | When |
@@ -238,7 +270,7 @@ After every answer but `SHA256_OK`, no digest and no text is written.
 | `SHA256_READ_FAILED` | the stream could not be read to its end |
 
 The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and `SHA256_HEX_SIZE`
-(65).
+(65), and `SHA256_WORD_COUNT` (8) for the fields of a hasher.
 
 ## How it is built
 
@@ -249,7 +281,7 @@ The header also defines `SHA256_DIGEST_SIZE` (32), `SHA256_BLOCK_SIZE` (64) and 
 | `hex.c` | writes a digest as a text, also that of a whole message, and reads such a text |
 | `status_codes.c` | has the sentence for each status |
 
-`hasher.c` calls `block.c`, and `hex.c` calls `hasher.c` for the digest of a message. `hasher.h`
+`hasher.c` calls `block.c`, and `hex.c` calls `hasher.c` for the digest of a message. `sha256.h`
 says what a hasher holds.
 
 **The way of a message:** `sha256_update()` collects its bytes in the hasher. Each time 64 of them
@@ -257,7 +289,7 @@ are there, `block.c` changes the hash value by them. Whole blocks go to it direc
 `sha256_final()` adds the padding and the length of the message, sends the last block, and writes
 the hash value as the digest. `sha256_to_hex()` makes a text of it, and `sha256_final_hex()` does
 both. `sha256_hash()` and `sha256_hash_stream()` go this whole way in one call, with a hasher of
-their own that needs no block of memory. `sha256_hash_hex()` and `sha256_hash_stream_hex()` also
+their own. `sha256_hash_hex()` and `sha256_hash_stream_hex()` also
 make the text. `sha256_read_hex()` goes the other way only as far as the text: it checks the digits,
 and copies them.
 

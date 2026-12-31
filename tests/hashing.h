@@ -26,17 +26,16 @@
 #include "../include/sha256.h"
 
 /**
- * Create a hasher that counts bytes which it never got, as if they had left its hash value as it
+ * Start a hasher that counts bytes which it never got, as if they had left its hash value as it
  * was. So a test can have a message that is too long to be fed.
  *
  * @param uint64_t length
  *   The number of these bytes.
  *
- * @return struct sha256*
- *   The hasher, which sha256_destroy() frees. NULL when the memory is missing. No test asks for
- *   it: each function of the library refuses to work without a hasher, so the check fails.
+ * @return struct sha256
+ *   The hasher.
  */
-struct sha256* create_hasher_behind(uint64_t length);
+struct sha256 start_hasher_behind(uint64_t length);
 
 /**
  * Give a whole message to a hasher, and finish it.

@@ -15,61 +15,28 @@
 
 /**
  * @file hasher.h
- * @brief What a hasher holds.
+ * @brief Two steps of a hasher that the tests call by themselves.
  *
- * Only the library's own files use it, and the tests that need a message which is too long
- * to be fed: they set its length by hand.
+ * Only hasher.c uses them, and the tests that need a message which is too long to be fed: they set
+ * its length by hand.
  */
 
 #ifndef HASHER_H
 #define HASHER_H
 
-#include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include "../include/sha256.h"
-#include "block.h"
 
 /**
- * A hasher in the middle of a message.
+ * Give a hasher the initial hash value (5.3.3) when its message has no byte yet. So a hasher of
+ * zeros is a right one too.
+ *
+ * It is here for a test, which lets a hasher count bytes that it never got.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher.
  */
-struct sha256 {
-
-  /**
-   * The hash value after the last full block, which the standard calls H (6.2.2).
-   *
-   * @var uint32_t hash_value[HASH_WORDS].
-   */
-  uint32_t hash_value[HASH_WORDS];
-
-  /**
-   * The bytes that don't fill a block yet.
-   *
-   * @var uint8_t block[SHA256_BLOCK_SIZE].
-   */
-  uint8_t block[SHA256_BLOCK_SIZE];
-
-  /**
-   * The number of these bytes, below SHA256_BLOCK_SIZE between two calls.
-   *
-   * @var size_t block_length.
-   */
-  size_t block_length;
-
-  /**
-   * The number of bytes of the message so far.
-   *
-   * @var uint64_t total_length.
-   */
-  uint64_t total_length;
-
-  /**
-   * SHA256_OK, or why a piece of the message was refused.
-   *
-   * @var enum sha256_status status.
-   */
-  enum sha256_status status;
-};
+void sha256_internal_begin_message(struct sha256 *hasher);
 
 /**
  * Give a hasher the bytes from where a stream stands to its end.
