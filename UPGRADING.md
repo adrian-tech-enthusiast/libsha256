@@ -12,6 +12,8 @@ The digest of a message is the same as before.
 | `sha256_hash_stream(stream, digest)` left its reason in `errno` | `sha256_hash_stream(stream, digest, &system_error)` writes the system's number into its last parameter, which may be `NULL`; the compiler reports each old call |
 | A stream of more than 2^61 - 1 bytes gave `EFBIG`, and a missing pointer `EINVAL` | `SHA256_TOO_LARGE` and `SHA256_BAD_ARGUMENT` |
 | `sha256_create()` made a hasher, and `sha256_destroy()` freed it | `struct sha256 hasher = sha256_start();` is a variable of the program, and nothing has to be freed. The other calls take `&hasher`; the compiler reports each old use |
+| `sha256_read_hex()` left the place of the rest as it was after a refusal | It is `NULL` then |
+| `sha256_read_hex()` and a look at the rest read a text that has to be a digest and nothing else | `sha256_read_whole_hex()` does both. The old way still works |
 | The library needed `liballocator` | It needs no other library: leave out `-lallocator` when the program doesn't use it itself |
 | `sha256.h` was the only header | It includes `sha256_status_codes.h`, which has to be installed too |
 

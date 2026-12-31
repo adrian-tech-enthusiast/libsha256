@@ -55,7 +55,11 @@ enum sha256_status sha256_to_hex(const uint8_t digest[SHA256_DIGEST_SIZE], char 
 
 /** {@inheritdoc} */
 enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZE], const char **rest_out) {
-  if (text == NULL || hex_out == NULL || rest_out == NULL) {
+  if (rest_out == NULL) {
+    return SHA256_BAD_ARGUMENT;
+  }
+  *rest_out = NULL;
+  if (text == NULL || hex_out == NULL) {
     return SHA256_BAD_ARGUMENT;
   }
 
@@ -69,6 +73,23 @@ enum sha256_status sha256_read_hex(const char *text, char hex_out[SHA256_HEX_SIZ
   memcpy(hex_out, text, digit_count);
   hex_out[digit_count] = '\0';
   *rest_out = &text[digit_count];
+  return SHA256_OK;
+}
+
+/** {@inheritdoc} */
+enum sha256_status sha256_read_whole_hex(const char *text, char hex_out[SHA256_HEX_SIZE]) {
+  if (text == NULL || hex_out == NULL) {
+    return SHA256_BAD_ARGUMENT;
+  }
+
+  // The digits go into a place of their own first, because a refused text leaves hex_out alone.
+  char digits[SHA256_HEX_SIZE];
+  const char *rest;
+  enum sha256_status status = sha256_read_hex(text, digits, &rest);
+  if (status != SHA256_OK || rest[0] != '\0') {
+    return SHA256_WRONG_FORM;
+  }
+  memcpy(hex_out, digits, sizeof(digits));
   return SHA256_OK;
 }
 
