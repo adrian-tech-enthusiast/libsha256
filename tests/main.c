@@ -26,6 +26,7 @@
 #include "digest_unit_tests.h"
 #include "hex_unit_tests.h"
 #include "refusal_unit_tests.h"
+#include "status_unit_tests.h"
 #include "stream_unit_tests.h"
 
 /**
@@ -46,6 +47,7 @@ int main(void) {
     {"the digest of a stream", run_stream_unit_tests},
     {"the text of a digest", run_hex_unit_tests},
     {"the refusals", run_refusal_unit_tests},
+    {"the sentences for the statuses", run_status_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };
   size_t group_count = sizeof(groups) / sizeof(groups[0]);

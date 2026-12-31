@@ -39,6 +39,23 @@
 struct sha256* create_hasher_behind(uint64_t length);
 
 /**
+ * Give a whole message to a hasher, and finish it.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher.
+ * @param const void *message
+ *   The message.
+ * @param size_t length
+ *   Its number of bytes.
+ * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
+ *   Receives the digest.
+ *
+ * @return enum sha256_status
+ *   SHA256_OK, or the answer of the first call that failed.
+ */
+enum sha256_status hash_at_once(struct sha256 *hasher, const void *message, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
+
+/**
  * Give a message to a hasher in pieces of one size, and finish it.
  *
  * @param struct sha256 *hasher
@@ -52,9 +69,9 @@ struct sha256* create_hasher_behind(uint64_t length);
  * @param char hex_out[SHA256_HEX_SIZE]
  *   Receives the digest as a text.
  *
- * @return int
- *   0 on success, otherwise the number of calls that failed.
+ * @return enum sha256_status
+ *   SHA256_OK, or the answer of the first call that failed.
  */
-int hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]);
+enum sha256_status hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]);
 
 #endif // HASHING_H

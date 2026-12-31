@@ -21,7 +21,7 @@
  * it never got, with create_hasher_behind().
  */
 
-#include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -85,16 +85,23 @@ struct refused_piece {
    * @var size_t length.
    */
   size_t length;
+
+  /**
+   * Why it is refused.
+   *
+   * @var enum sha256_status expected.
+   */
+  enum sha256_status expected;
 };
 
 /**
  * The refused pieces.
  */
 static const struct refused_piece refused_pieces[] = {
-  {"a length without data", 0, NULL, 3},
-  {"a byte after the longest message", LONGEST_LENGTH, abc, 1},
-  {"two bytes where only one fits", LONGEST_LENGTH - 1, abc, 2},
-  {"a length that makes the sum wrap around", SHA256_BLOCK_SIZE, abc, SIZE_MAX},
+  {"a length without data", 0, NULL, 3, SHA256_BAD_ARGUMENT},
+  {"a byte after the longest message", LONGEST_LENGTH, abc, 1, SHA256_TOO_LARGE},
+  {"two bytes where only one fits", LONGEST_LENGTH - 1, abc, 2, SHA256_TOO_LARGE},
+  {"a length that makes the sum wrap around", SHA256_BLOCK_SIZE, abc, SIZE_MAX, SHA256_TOO_LARGE},
 };
 
 /**
@@ -103,16 +110,16 @@ static const struct refused_piece refused_pieces[] = {
  * @param const uint8_t *digest
  *   The digest.
  *
- * @return int
- *   1 when it is so, otherwise 0.
+ * @return bool
+ *   Whether it is so.
  */
-static int is_digest_untouched(const uint8_t *digest) {
+static bool is_digest_untouched(const uint8_t *digest) {
   for (size_t i = 0; i < SHA256_DIGEST_SIZE; i++) {
     if (digest[i] != UNTOUCHED) {
-      return 0;
+      return false;
     }
   }
-  return 1;
+  return true;
 }
 
 /**
@@ -130,14 +137,14 @@ static int is_digest_untouched(const uint8_t *digest) {
  */
 static int check_abc(const char *name, struct sha256 *hasher, size_t earlier_count) {
   char hex[SHA256_HEX_SIZE] = "";
-  int status = hash_in_pieces(hasher, abc + earlier_count, sizeof(abc) - earlier_count, sizeof(abc), hex);
+  enum sha256_status status = hash_in_pieces(hasher, abc + earlier_count, sizeof(abc) - earlier_count, sizeof(abc), hex);
   int difference = strcmp(hex, abc_hex);
-  return unit_test_report(name, status == 0 && difference == 0, "the hasher gives the digest of \"abc\"");
+  return unit_test_report(name, status == SHA256_OK && difference == 0, "the hasher gives the digest of \"abc\"");
 }
 
 /**
- * Check one refused piece: the rest of the message is refused too, there is no digest,
- * and the next message is right.
+ * Check one refused piece: the rest of the message is refused for the same reason, there is no
+ * digest, and the next message is right.
  *
  * @param const struct refused_piece *piece
  *   The piece.
@@ -147,17 +154,19 @@ static int check_abc(const char *name, struct sha256 *hasher, size_t earlier_cou
  */
 static int check_refused_piece(const struct refused_piece *piece) {
   struct sha256 *hasher = create_hasher_behind(piece->earlier_length);
-  int status = sha256_update(hasher, piece->data, piece->length);
-  int next_status = sha256_update(hasher, abc, 1);
-  int empty_status = sha256_update(hasher, NULL, 0);
-  int failures = unit_test_report(piece->name, status == 1, "the piece is refused");
-  failures += unit_test_report(piece->name, next_status == 1 && empty_status == 1, "every piece after it is refused too");
+  enum sha256_status status = sha256_update(hasher, piece->data, piece->length);
+  enum sha256_status next_status = sha256_update(hasher, abc, 1);
+  enum sha256_status empty_status = sha256_update(hasher, NULL, 0);
+  enum sha256_status other_status = sha256_update(hasher, NULL, 1);
+  bool is_same_answer = next_status == piece->expected && empty_status == piece->expected && other_status == piece->expected;
+  int failures = unit_test_report(piece->name, status == piece->expected, "the piece is refused for its reason");
+  failures += unit_test_report(piece->name, is_same_answer, "every piece after it has the same answer");
 
   uint8_t digest[SHA256_DIGEST_SIZE];
   memset(digest, UNTOUCHED, sizeof(digest));
-  int final_status = sha256_final(hasher, digest);
-  int is_untouched = is_digest_untouched(digest);
-  failures += unit_test_report(piece->name, final_status == 1 && is_untouched != 0, "sha256_final() reports it, and writes nothing");
+  enum sha256_status final_status = sha256_final(hasher, digest);
+  bool is_untouched = is_digest_untouched(digest);
+  failures += unit_test_report(piece->name, final_status == piece->expected && is_untouched, "sha256_final() reports it, and writes nothing");
   failures += check_abc(piece->name, hasher, 0);
   sha256_destroy(hasher);
   return failures;
@@ -175,17 +184,17 @@ static int check_refused_piece(const struct refused_piece *piece) {
  */
 static int check_text_after_refusal(const struct refused_piece *piece) {
   struct sha256 *hasher = create_hasher_behind(piece->earlier_length);
-  int update_status = sha256_update(hasher, piece->data, piece->length);
+  enum sha256_status update_status = sha256_update(hasher, piece->data, piece->length);
   char hex[SHA256_HEX_SIZE] = "untouched";
-  int final_status = sha256_final_hex(hasher, hex);
+  enum sha256_status final_status = sha256_final_hex(hasher, hex);
   int difference = strcmp(hex, "untouched");
-  int is_reported = update_status == 1 && final_status == 1;
-  int failures = unit_test_report(piece->name, is_reported != 0 && difference == 0, "sha256_final_hex() reports it, and writes nothing");
+  bool is_reported = update_status == piece->expected && final_status == piece->expected;
+  int failures = unit_test_report(piece->name, is_reported && difference == 0, "sha256_final_hex() reports it, and writes nothing");
 
-  int status = sha256_update(hasher, abc, sizeof(abc));
-  status += sha256_final_hex(hasher, hex);
+  enum sha256_status next_status = sha256_update(hasher, abc, sizeof(abc));
+  enum sha256_status status = sha256_final_hex(hasher, hex);
   difference = strcmp(hex, abc_hex);
-  failures += unit_test_report(piece->name, status == 0 && difference == 0, "sha256_final_hex() gives the text of the next message");
+  failures += unit_test_report(piece->name, next_status == SHA256_OK && status == SHA256_OK && difference == 0, "sha256_final_hex() gives the text of the next message");
   sha256_destroy(hasher);
   return failures;
 }
@@ -200,13 +209,13 @@ static int check_text_after_refusal(const struct refused_piece *piece) {
  */
 static int check_longest_message(void) {
   struct sha256 *hasher = create_hasher_behind(LONGEST_LENGTH - 1);
-  int status = sha256_update(hasher, abc, 1);
-  int empty_status = sha256_update(hasher, abc, 0);
+  enum sha256_status status = sha256_update(hasher, abc, 1);
+  enum sha256_status empty_status = sha256_update(hasher, abc, 0);
   char hex[SHA256_HEX_SIZE] = "";
-  int final_status = hash_in_pieces(hasher, NULL, 0, 1, hex);
+  enum sha256_status final_status = hash_in_pieces(hasher, NULL, 0, 1, hex);
   sha256_destroy(hasher);
-  int failures = unit_test_report("sha256_update()", status == 0 && empty_status == 0, "it takes the last byte of the longest message, and then a piece without bytes");
-  failures += unit_test_report("sha256_final()", final_status == 0, "it finishes the longest message");
+  int failures = unit_test_report("sha256_update()", status == SHA256_OK && empty_status == SHA256_OK, "it takes the last byte of the longest message, and then a piece without bytes");
+  failures += unit_test_report("sha256_final()", final_status == SHA256_OK, "it finishes the longest message");
   failures += unit_test_text("the digest of the longest message", hex, "9fb0f53713d2224348dc9ebf69d70dd6e52ccfc561587f3b2d5fcb5c6d6b1d6e");
   return failures;
 }
@@ -220,16 +229,16 @@ static int check_longest_message(void) {
  */
 static int check_null(void) {
   uint8_t digest[SHA256_DIGEST_SIZE];
-  int status = sha256_update(NULL, abc, 1);
-  int failures = unit_test_report("sha256_update()", status == 1, "it refuses to work without a hasher");
+  enum sha256_status status = sha256_update(NULL, abc, 1);
+  int failures = unit_test_report("sha256_update()", status == SHA256_BAD_ARGUMENT, "it refuses to work without a hasher");
   status = sha256_final(NULL, digest);
-  failures += unit_test_report("sha256_final()", status == 1, "it refuses to work without a hasher");
+  failures += unit_test_report("sha256_final()", status == SHA256_BAD_ARGUMENT, "it refuses to work without a hasher");
   sha256_destroy(NULL);
 
   struct sha256 *hasher = sha256_create();
   status = sha256_update(hasher, abc, 2);
-  int final_status = sha256_final(hasher, NULL);
-  failures += unit_test_report("sha256_final()", status == 0 && final_status == 1, "it refuses to work without a place for the digest");
+  enum sha256_status final_status = sha256_final(hasher, NULL);
+  failures += unit_test_report("sha256_final()", status == SHA256_OK && final_status == SHA256_BAD_ARGUMENT, "it refuses to work without a place for the digest");
   failures += check_abc("after sha256_final() without a place", hasher, 2);
   sha256_destroy(hasher);
   return failures;
@@ -244,14 +253,14 @@ static int check_null(void) {
  */
 static int check_null_text(void) {
   char hex[SHA256_HEX_SIZE] = "untouched";
-  int status = sha256_final_hex(NULL, hex);
+  enum sha256_status status = sha256_final_hex(NULL, hex);
   int difference = strcmp(hex, "untouched");
-  int failures = unit_test_report("sha256_final_hex()", status == 1 && difference == 0, "it refuses to work without a hasher, and writes nothing");
+  int failures = unit_test_report("sha256_final_hex()", status == SHA256_BAD_ARGUMENT && difference == 0, "it refuses to work without a hasher, and writes nothing");
 
   struct sha256 *hasher = sha256_create();
   status = sha256_update(hasher, abc, 2);
-  int final_status = sha256_final_hex(hasher, NULL);
-  failures += unit_test_report("sha256_final_hex()", status == 0 && final_status == 1, "it refuses to work without a place for the text");
+  enum sha256_status final_status = sha256_final_hex(hasher, NULL);
+  failures += unit_test_report("sha256_final_hex()", status == SHA256_OK && final_status == SHA256_BAD_ARGUMENT, "it refuses to work without a place for the text");
   failures += check_abc("after sha256_final_hex() without a place", hasher, 2);
   sha256_destroy(hasher);
   return failures;
@@ -264,18 +273,20 @@ static int check_null_text(void) {
  *   The bytes, or NULL.
  * @param size_t length
  *   Their number.
+ * @param enum sha256_status expected
+ *   Why it is refused.
  * @param const char *name
  *   What is wrong with them.
  *
  * @return int
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused_message(const uint8_t *data, size_t length, const char *name) {
+static int check_refused_message(const uint8_t *data, size_t length, enum sha256_status expected, const char *name) {
   uint8_t digest[SHA256_DIGEST_SIZE];
   memset(digest, UNTOUCHED, sizeof(digest));
-  int status = sha256_hash(data, length, digest);
-  int is_untouched = is_digest_untouched(digest);
-  return unit_test_report("sha256_hash()", status == 1 && is_untouched != 0, name);
+  enum sha256_status status = sha256_hash(data, length, digest);
+  bool is_untouched = is_digest_untouched(digest);
+  return unit_test_report("sha256_hash()", status == expected && is_untouched, name);
 }
 
 /**
@@ -286,11 +297,11 @@ static int check_refused_message(const uint8_t *data, size_t length, const char 
  *   The number of failed checks.
  */
 static int check_refused_messages(void) {
-  int failures = check_refused_message(NULL, 3, "it refuses a length without data, and writes nothing");
-  failures += check_refused_message(abc, (size_t)LONGEST_LENGTH + 1, "it refuses a message of one byte too many, and writes nothing");
-  failures += check_refused_message(abc, SIZE_MAX, "it refuses the largest length, and writes nothing");
-  int status = sha256_hash(abc, sizeof(abc), NULL);
-  return failures + unit_test_report("sha256_hash()", status == 1, "it refuses to work without a place for the digest");
+  int failures = check_refused_message(NULL, 3, SHA256_BAD_ARGUMENT, "it refuses a length without data, and writes nothing");
+  failures += check_refused_message(abc, (size_t)LONGEST_LENGTH + 1, SHA256_TOO_LARGE, "it refuses a message of one byte too many, and writes nothing");
+  failures += check_refused_message(abc, SIZE_MAX, SHA256_TOO_LARGE, "it refuses the largest length, and writes nothing");
+  enum sha256_status status = sha256_hash(abc, sizeof(abc), NULL);
+  return failures + unit_test_report("sha256_hash()", status == SHA256_BAD_ARGUMENT, "it refuses to work without a place for the digest");
 }
 
 /**
@@ -311,12 +322,11 @@ static int check_longest_stream(void) {
   for (size_t i = 0; i < sizeof(missing_counts) / sizeof(missing_counts[0]); i++) {
     int seek_status = fseek(stream, 0, SEEK_SET);
     struct sha256 *hasher = create_hasher_behind(LONGEST_LENGTH - missing_counts[i]);
-    errno = 0;
-    int status = sha256_internal_take_stream(hasher, stream);
-    int expected_status = (missing_counts[i] == 3) ? 0 : 1;
-    int expected_error = (expected_status == 0) ? 0 : EFBIG;
-    int is_right = seek_status == 0 && status == expected_status && errno == expected_error;
-    failures += unit_test_report("three bytes of a stream", is_right, (expected_status == 0) ? "they fill the longest message" : "they are refused when only two fit");
+    int system_error = 0;
+    enum sha256_status status = sha256_internal_take_stream(hasher, stream, &system_error);
+    enum sha256_status expected_status = (missing_counts[i] == 3) ? SHA256_OK : SHA256_TOO_LARGE;
+    bool is_right = seek_status == 0 && status == expected_status && system_error == 0;
+    failures += unit_test_report("three bytes of a stream", is_right, (expected_status == SHA256_OK) ? "they fill the longest message" : "they are refused when only two fit");
     sha256_destroy(hasher);
   }
   (void)fclose(stream); // It was only read since fseek().

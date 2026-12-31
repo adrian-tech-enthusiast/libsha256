@@ -64,11 +64,11 @@ struct sha256 {
   uint64_t total_length;
 
   /**
-   * 1 when a piece of the message was refused, otherwise 0.
+   * SHA256_OK, or why a piece of the message was refused.
    *
-   * @var int has_refused_piece.
+   * @var enum sha256_status status.
    */
-  int has_refused_piece;
+  enum sha256_status status;
 };
 
 /**
@@ -81,9 +81,12 @@ struct sha256 {
  * @param FILE *stream
  *   The stream.
  *
- * @return int
- *   0 on success; otherwise 1 with the reason in errno, as sha256_hash_stream() says it.
+ * @param int *system_error_out
+ *   Receives the system's number for the reason when a read fails.
+ *
+ * @return enum sha256_status
+ *   SHA256_OK, SHA256_TOO_LARGE or SHA256_READ_FAILED.
  */
-int sha256_internal_take_stream(struct sha256 *hasher, FILE *stream);
+enum sha256_status sha256_internal_take_stream(struct sha256 *hasher, FILE *stream, int *system_error_out);
 
 #endif // HASHER_H
