@@ -26,17 +26,33 @@
 #include "../include/sha256.h"
 
 /**
- * Create a hasher that counts bytes which it never got, as if they had left its hash value as it
+ * Start a hasher that counts bytes which it never got, as if they had left its hash value as it
  * was. So a test can have a message that is too long to be fed.
  *
  * @param uint64_t length
  *   The number of these bytes.
  *
- * @return struct sha256*
- *   The hasher, which sha256_destroy() frees. NULL when the memory is missing. No test asks for
- *   it: each function of the library refuses to work without a hasher, so the check fails.
+ * @return struct sha256
+ *   The hasher.
  */
-struct sha256* create_hasher_behind(uint64_t length);
+struct sha256 start_hasher_behind(uint64_t length);
+
+/**
+ * Give a whole message to a hasher, and finish it.
+ *
+ * @param struct sha256 *hasher
+ *   The hasher.
+ * @param const void *message
+ *   The message.
+ * @param size_t length
+ *   Its number of bytes.
+ * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
+ *   Receives the digest.
+ *
+ * @return enum sha256_status
+ *   SHA256_OK, or the answer of the first call that failed.
+ */
+enum sha256_status hash_at_once(struct sha256 *hasher, const void *message, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]);
 
 /**
  * Give a message to a hasher in pieces of one size, and finish it.
@@ -52,9 +68,9 @@ struct sha256* create_hasher_behind(uint64_t length);
  * @param char hex_out[SHA256_HEX_SIZE]
  *   Receives the digest as a text.
  *
- * @return int
- *   0 on success, otherwise the number of calls that failed.
+ * @return enum sha256_status
+ *   SHA256_OK, or the answer of the first call that failed.
  */
-int hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]);
+enum sha256_status hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]);
 
 #endif // HASHING_H

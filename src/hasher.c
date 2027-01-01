@@ -25,8 +25,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <allocator.h>
 #include <num.h>
+#include "block.h"
 #include "hasher.h"
 
 /**
@@ -50,66 +50,50 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libsha256 needs a size_t of at most 64 b
  * the fractional parts of the square roots of the first eight primes
  * (2, 3, 5, 7, 11, 13, 17, 19).
  */
-static const uint32_t initial_hash_values[HASH_WORDS] = {
+static const uint32_t initial_hash_values[SHA256_WORD_COUNT] = {
   UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372),
   UINT32_C(0xa54ff53a), UINT32_C(0x510e527f), UINT32_C(0x9b05688c),
   UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19),
 };
 
-/**
- * Bring a hasher to the start of a message: the initial hash value (5.3.3), no bytes, and
- * no refusal.
- *
- * @param struct sha256 *hasher
- *   The hasher.
- */
-static void reset_hasher(struct sha256 *hasher) {
-  memcpy(hasher->hash_value, initial_hash_values, sizeof(hasher->hash_value));
-  hasher->block_length = 0;
-  hasher->total_length = 0;
-  hasher->has_refused_piece = 0;
-}
-
 /** {@inheritdoc} */
-struct sha256* sha256_create(void) {
-  struct sha256 *hasher = allocator_allocate(1, sizeof(*hasher));
-  if (hasher == NULL) {
-    return NULL;
-  }
-  reset_hasher(hasher);
+struct sha256 sha256_start(void) {
+  struct sha256 hasher = {0};
   return hasher;
 }
 
 /** {@inheritdoc} */
-void sha256_destroy(struct sha256 *hasher) {
-  allocator_free(hasher);
+void sha256_internal_begin_message(struct sha256 *hasher) {
+  if (hasher->total_length == 0) {
+    memcpy(hasher->hash_value, initial_hash_values, sizeof(hasher->hash_value));
+  }
 }
 
 /**
- * Tell whether a hasher can take a piece of its message.
+ * Say whether a hasher can take a piece of its message.
  *
  * @param const struct sha256 *hasher
  *   The hasher.
  * @param const void *data
  *   The bytes, or NULL.
  * @param size_t length
- *   Their number.
+ *   How many there are.
  *
- * @return int
- *   1 when it can, otherwise 0.
+ * @return enum sha256_status
+ *   SHA256_OK, or why the piece is refused. After a refused piece, it is the answer for that one.
  */
-static int piece_is_allowed(const struct sha256 *hasher, const void *data, size_t length) {
-  if (hasher->has_refused_piece != 0) {
-    return 0;
+static enum sha256_status check_piece(const struct sha256 *hasher, const void *data, size_t length) {
+  if (hasher->status != SHA256_OK) {
+    return hasher->status;
   }
   if (data == NULL && length > 0) {
-    return 0;
+    return SHA256_BAD_ARGUMENT;
   }
 
   // A message has at most 2^64 - 1 bits (1). With more, their number wouldn't fit into the
   // last block, and the digest would be wrong.
   uint64_t largest_length = UINT64_MAX / 8;
-  return length <= largest_length - hasher->total_length;
+  return (length <= largest_length - hasher->total_length) ? SHA256_OK : SHA256_TOO_LARGE;
 }
 
 /**
@@ -167,22 +151,20 @@ static void take_bytes(struct sha256 *hasher, const uint8_t *data, size_t length
 }
 
 /** {@inheritdoc} */
-int sha256_update(struct sha256 *hasher, const void *data, size_t length) {
+enum sha256_status sha256_update(struct sha256 *hasher, const void *data, size_t length) {
   if (hasher == NULL) {
-    return 1;
+    return SHA256_BAD_ARGUMENT;
   }
-  if (!piece_is_allowed(hasher, data, length)) {
-    hasher->has_refused_piece = 1;
-    return 1;
-  }
+  hasher->status = check_piece(hasher, data, length);
 
   // Without bytes, data may be NULL, which memcpy() doesn't take.
-  if (length == 0) {
-    return 0;
+  if (hasher->status != SHA256_OK || length == 0) {
+    return hasher->status;
   }
+  sha256_internal_begin_message(hasher);
   hasher->total_length += length;
   take_bytes(hasher, data, length);
-  return 0;
+  return SHA256_OK;
 }
 
 /**
@@ -257,71 +239,66 @@ static void write_bit_length(struct sha256 *hasher) {
  *   Receives the digest.
  */
 static void write_digest(const struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
-  for (size_t i = 0; i < HASH_WORDS; i++) {
+  for (size_t i = 0; i < SHA256_WORD_COUNT; i++) {
     write_word(&digest_out[i * sizeof(uint32_t)], hasher->hash_value[i]);
   }
 }
 
 /** {@inheritdoc} */
-int sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+enum sha256_status sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
   if (hasher == NULL || digest_out == NULL) {
-    return 1;
+    return SHA256_BAD_ARGUMENT;
   }
-  if (hasher->has_refused_piece != 0) {
-    reset_hasher(hasher);
-    return 1;
+  enum sha256_status status = hasher->status;
+  if (status == SHA256_OK) {
+    sha256_internal_begin_message(hasher);
+    pad_message(hasher);
+    write_bit_length(hasher);
+    sha256_internal_process_block(hasher->hash_value, hasher->block);
+    write_digest(hasher, digest_out);
   }
-  pad_message(hasher);
-  write_bit_length(hasher);
-  sha256_internal_process_block(hasher->hash_value, hasher->block);
-  write_digest(hasher, digest_out);
-  reset_hasher(hasher);
-  return 0;
+  *hasher = sha256_start();
+  return status;
 }
 
 /** {@inheritdoc} */
-int sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
-  struct sha256 hasher;
-  reset_hasher(&hasher);
-  if (sha256_update(&hasher, data, length) != 0) {
-    return 1;
-  }
+enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+  struct sha256 hasher = sha256_start();
+  (void)sha256_update(&hasher, data, length); // sha256_final() has the same answer.
   return sha256_final(&hasher, digest_out);
 }
 
 /** {@inheritdoc} */
-int sha256_internal_take_stream(struct sha256 *hasher, FILE *stream) {
+enum sha256_status sha256_internal_take_stream(struct sha256 *hasher, FILE *stream, int *system_error_out) {
   uint8_t piece[STREAM_PIECE_SIZE];
   size_t length = sizeof(piece);
+  enum sha256_status status = SHA256_OK;
 
   // A piece that isn't full is the last one: the stream has ended, or the read has failed.
-  while (length == sizeof(piece)) {
+  while (status == SHA256_OK && length == sizeof(piece)) {
     length = fread(piece, 1, sizeof(piece), stream);
     if (ferror(stream) != 0) {
-      return 1;
+      *system_error_out = errno;
+      return SHA256_READ_FAILED;
     }
-    if (sha256_update(hasher, piece, length) != 0) {
-      errno = EFBIG;
-      return 1;
-    }
+    status = sha256_update(hasher, piece, length);
   }
-  return 0;
+  return status;
 }
 
 /** {@inheritdoc} */
-int sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+enum sha256_status sha256_hash_stream(FILE *stream, uint8_t digest_out[SHA256_DIGEST_SIZE], int *system_error_out) {
+  int unused_error = 0;
+  int *system_error = (system_error_out != NULL) ? system_error_out : &unused_error;
+  *system_error = 0;
   if (stream == NULL || digest_out == NULL) {
-    errno = EINVAL;
-    return 1;
+    return SHA256_BAD_ARGUMENT;
   }
   if (ferror(stream) != 0) {
-    errno = EIO;
-    return 1;
+    *system_error = EIO;
+    return SHA256_READ_FAILED;
   }
-  struct sha256 hasher;
-  reset_hasher(&hasher);
-  if (sha256_internal_take_stream(&hasher, stream) != 0) {
-    return 1;
-  }
-  return sha256_final(&hasher, digest_out);
+  struct sha256 hasher = sha256_start();
+  enum sha256_status status = sha256_internal_take_stream(&hasher, stream, system_error);
+  return (status == SHA256_OK) ? sha256_final(&hasher, digest_out) : status;
 }

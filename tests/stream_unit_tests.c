@@ -28,10 +28,10 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <test.h>
@@ -183,15 +183,15 @@ static FILE* open_pipe_with(const void *bytes, size_t length, int *writer_out) {
  * @param uint8_t *digest_out
  *   Receives the digest.
  *
- * @return int
- *   0 on success, otherwise 1.
+ * @return enum sha256_status
+ *   The answer, and SHA256_READ_FAILED when there is no file.
  */
-static int hash_in_file(const void *bytes, size_t length, uint8_t *digest_out) {
+static enum sha256_status hash_in_file(const void *bytes, size_t length, uint8_t *digest_out) {
   FILE *stream = open_file_with(bytes, length, 0);
   if (stream == NULL) {
-    return 1;
+    return SHA256_READ_FAILED;
   }
-  int status = sha256_hash_stream(stream, digest_out);
+  enum sha256_status status = sha256_hash_stream(stream, digest_out, NULL);
   (void)fclose(stream); // It was only read since fseek().
   return status;
 }
@@ -206,17 +206,17 @@ static int hash_in_file(const void *bytes, size_t length, uint8_t *digest_out) {
  * @param uint8_t *digest_out
  *   Receives the digest.
  *
- * @return int
- *   0 on success, otherwise 1.
+ * @return enum sha256_status
+ *   The answer, and SHA256_READ_FAILED when there is no pipe.
  */
-static int hash_in_pipe(const void *bytes, size_t length, uint8_t *digest_out) {
+static enum sha256_status hash_in_pipe(const void *bytes, size_t length, uint8_t *digest_out) {
   int writer = -1;
   FILE *stream = open_pipe_with(bytes, length, &writer);
   if (stream == NULL) {
-    return 1;
+    return SHA256_READ_FAILED;
   }
   (void)close(writer); // So the pipe has an end.
-  int status = sha256_hash_stream(stream, digest_out);
+  enum sha256_status status = sha256_hash_stream(stream, digest_out, NULL);
   (void)fclose(stream); // It was only read.
   return status;
 }
@@ -226,35 +226,36 @@ static int hash_in_pipe(const void *bytes, size_t length, uint8_t *digest_out) {
  *
  * @param FILE *stream
  *   The stream, or NULL.
+ * @param enum sha256_status expected
+ *   Why it is refused.
  * @param int expected_error
- *   The reason in errno.
+ *   The system's number for the reason.
  * @param const char *name
  *   What is wrong with it.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refusal(FILE *stream, int expected_error, const char *name) {
+static size_t check_refusal(FILE *stream, enum sha256_status expected, int expected_error, const char *name) {
   uint8_t digest[SHA256_DIGEST_SIZE];
   uint8_t untouched[SHA256_DIGEST_SIZE];
   memset(digest, UNTOUCHED, sizeof(digest));
   memset(untouched, UNTOUCHED, sizeof(untouched));
-  errno = 0;
-  int status = sha256_hash_stream(stream, digest);
-  int error_number = errno;
+  int system_error = -1;
+  enum sha256_status status = sha256_hash_stream(stream, digest, &system_error);
   int difference = memcmp(digest, untouched, sizeof(digest));
-  int failures = unit_test_report(name, status == 1 && difference == 0, "it is refused, and nothing is written");
-  return failures + unit_test_report(name, error_number == expected_error, "errno has the reason");
+  size_t failures = unit_test_report(name, "it is refused, and nothing is written", status == expected && difference == 0);
+  return failures + unit_test_report(name, "the system's number says why", system_error == expected_error);
 }
 
 /**
  * Check the digests of the texts. Afterwards the stream stands at its end.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_texts(void) {
-  int failures = 0;
+static size_t check_texts(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(text_cases) / sizeof(text_cases[0]); i++) {
     const struct text_case *test = &text_cases[i];
     size_t length = strlen(test->text);
@@ -262,15 +263,47 @@ static int check_texts(void) {
     (void)snprintf(name, sizeof(name), "a stream of %zu bytes, from the byte %zu on", length, test->start); // It fits.
     FILE *stream = open_file_with(test->text, length, test->start);
     if (stream == NULL) {
-      return failures + unit_test_report(name, 0, "the test's own file");
+      return failures + unit_test_report(name, "the test's own file", false);
     }
     uint8_t digest[SHA256_DIGEST_SIZE] = {0};
     char hex[SHA256_HEX_SIZE] = "";
-    int status = sha256_hash_stream(stream, digest);
-    status += sha256_to_hex(digest, hex);
+    int system_error = -1;
+    enum sha256_status status = sha256_hash_stream(stream, digest, &system_error);
+    enum sha256_status hex_status = sha256_to_hex(digest, hex);
+    bool is_read = status == SHA256_OK && hex_status == SHA256_OK && system_error == 0;
     long place = ftell(stream);
     failures += unit_test_text(name, hex, test->expected);
-    failures += unit_test_report(name, status == 0 && place == (long)length, "the stream stands at its end");
+    failures += unit_test_report(name, "the stream stands at its end", is_read && place == (long)length);
+    (void)fclose(stream); // It was only read since fseek().
+  }
+  return failures;
+}
+
+/**
+ * Check the digests of the texts, written as a text by one call. The place for it is full of
+ * another character before, so a zero byte that was there by chance can't pass.
+ *
+ * @return size_t
+ *   The number of failed checks.
+ */
+static size_t check_texts_in_one_call(void) {
+  size_t failures = 0;
+  for (size_t i = 0; i < sizeof(text_cases) / sizeof(text_cases[0]); i++) {
+    const struct text_case *test = &text_cases[i];
+    size_t length = strlen(test->text);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "a stream of %zu bytes, from the byte %zu on", length, test->start); // It fits.
+    FILE *stream = open_file_with(test->text, length, test->start);
+    if (stream == NULL) {
+      return failures + unit_test_report(name, "the test's own file", false);
+    }
+    char hex[SHA256_HEX_SIZE];
+    memset(hex, 'x', sizeof(hex));
+    int system_error = -1;
+    enum sha256_status status = sha256_hash_stream_hex(stream, hex, &system_error);
+    int difference = memcmp(hex, test->expected, sizeof(hex));
+    bool is_right = status == SHA256_OK && system_error == 0 && difference == 0;
+    failures += unit_test_report(name, "sha256_hash_stream_hex() writes the same digest", is_right);
     (void)fclose(stream); // It was only read since fseek().
   }
   return failures;
@@ -279,26 +312,26 @@ static int check_texts(void) {
 /**
  * Check the digest of the same bytes in a file, in a pipe and in memory, for each length.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_lengths(void) {
+static size_t check_lengths(void) {
   static uint8_t message[MOST_BYTES];
   write_message(message);
-  int failures = 0;
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "a stream of %zu bytes", lengths[i]); // It fits.
     uint8_t expected[SHA256_DIGEST_SIZE] = {0};
     uint8_t file_digest[SHA256_DIGEST_SIZE] = {0};
     uint8_t pipe_digest[SHA256_DIGEST_SIZE] = {0};
-    int status = sha256_hash(message, lengths[i], expected);
-    int file_status = hash_in_file(message, lengths[i], file_digest);
-    int pipe_status = hash_in_pipe(message, lengths[i], pipe_digest);
+    enum sha256_status status = sha256_hash(message, lengths[i], expected);
+    enum sha256_status file_status = hash_in_file(message, lengths[i], file_digest);
+    enum sha256_status pipe_status = hash_in_pipe(message, lengths[i], pipe_digest);
     int file_difference = memcmp(file_digest, expected, sizeof(expected));
     int pipe_difference = memcmp(pipe_digest, expected, sizeof(expected));
-    failures += unit_test_report(name, status == 0 && file_status == 0 && file_difference == 0, "a file gives the digest of its bytes");
-    failures += unit_test_report(name, status == 0 && pipe_status == 0 && pipe_difference == 0, "and so does a pipe");
+    failures += unit_test_report(name, "a file gives the digest of its bytes", status == SHA256_OK && file_status == SHA256_OK && file_difference == 0);
+    failures += unit_test_report(name, "and so does a pipe", status == SHA256_OK && pipe_status == SHA256_OK && pipe_difference == 0);
   }
   return failures;
 }
@@ -307,21 +340,21 @@ static int check_lengths(void) {
  * Check a read that fails after more than one piece: a pipe that doesn't wait, and whose other end
  * is still open, has no end. The digest of the bytes so far would be that of another message.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_failure_in_the_middle(void) {
+static size_t check_failure_in_the_middle(void) {
   static uint8_t message[MOST_BYTES];
   write_message(message);
   int writer = -1;
   FILE *stream = open_pipe_with(message, PIECE_SIZE + 100, &writer);
   if (stream == NULL) {
-    return unit_test_report("a pipe without an end", 0, "the test's own pipe");
+    return unit_test_report("a pipe without an end", "the test's own pipe", false);
   }
   int descriptor = fileno(stream);
   int flag_status = fcntl(descriptor, F_SETFL, O_NONBLOCK);
-  int failures = unit_test_report("a pipe without an end", flag_status == 0, "it doesn't wait");
-  failures += check_refusal(stream, EAGAIN, "a read that fails after more than one piece");
+  size_t failures = unit_test_report("a pipe without an end", "it doesn't wait", flag_status == 0);
+  failures += check_refusal(stream, SHA256_READ_FAILED, EAGAIN, "a read that fails after more than one piece");
   (void)fclose(stream); // It was only read.
   (void)close(writer); // Nothing is lost: nobody reads the rest.
   return failures;
@@ -335,19 +368,19 @@ static int check_failure_in_the_middle(void) {
  * @param const char *mode
  *   How it is opened.
  * @param int expected_error
- *   The reason in errno.
+ *   The system's number for the reason.
  * @param const char *name
  *   What is wrong with it.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refused_file(const char *path, const char *mode, int expected_error, const char *name) {
+static size_t check_refused_file(const char *path, const char *mode, int expected_error, const char *name) {
   FILE *stream = fopen(path, mode);
   if (stream == NULL) {
-    return unit_test_report(name, 0, "it can be opened");
+    return unit_test_report(name, "it can be opened", false);
   }
-  int failures = check_refusal(stream, expected_error, name);
+  size_t failures = check_refusal(stream, SHA256_READ_FAILED, expected_error, name);
   (void)fclose(stream); // Nothing was written into it.
   return failures;
 }
@@ -355,18 +388,18 @@ static int check_refused_file(const char *path, const char *mode, int expected_e
 /**
  * Check a stream that has failed before. Its next read would go well.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_earlier_failure(void) {
+static size_t check_earlier_failure(void) {
   static const char name[] = "a stream that has failed before";
   FILE *stream = fopen("/dev/null", "rb");
   if (stream == NULL) {
-    return unit_test_report(name, 0, "it can be opened");
+    return unit_test_report(name, "it can be opened", false);
   }
   int written = fputc('a', stream);
-  int failures = unit_test_report(name, written == EOF, "nobody can write into it");
-  failures += check_refusal(stream, EIO, name);
+  size_t failures = unit_test_report(name, "nobody can write into it", written == EOF);
+  failures += check_refusal(stream, SHA256_READ_FAILED, EIO, name);
   (void)fclose(stream); // Nothing was written into it.
   return failures;
 }
@@ -374,31 +407,111 @@ static int check_earlier_failure(void) {
 /**
  * Check a call without a place for the digest: the stream stays where it is.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_missing_place(void) {
+static size_t check_missing_place(void) {
   FILE *stream = open_file_with("abc", 3, 1);
   if (stream == NULL) {
-    return unit_test_report("no place for the digest", 0, "the test's own file");
+    return unit_test_report("no place for the digest", "the test's own file", false);
   }
-  errno = 0;
-  int status = sha256_hash_stream(stream, NULL);
-  int error_number = errno;
+  int system_error = -1;
+  enum sha256_status status = sha256_hash_stream(stream, NULL, &system_error);
   long place = ftell(stream);
   (void)fclose(stream); // It was only read since fseek().
-  return unit_test_report("no place for the digest", status == 1 && error_number == EINVAL && place == 1, "it is refused, and nothing is read");
+  return unit_test_report("no place for the digest", "it is refused, and nothing is read", status == SHA256_BAD_ARGUMENT && system_error == 0 && place == 1);
+}
+
+/**
+ * Check that sha256_hash_stream_hex() refuses a stream with the reason of sha256_hash_stream(),
+ * and leaves the text alone.
+ *
+ * @param FILE *stream
+ *   The stream, or NULL.
+ * @param enum sha256_status expected
+ *   Why it is refused.
+ * @param int expected_error
+ *   The system's number for the reason.
+ * @param const char *name
+ *   What is wrong with it.
+ *
+ * @return size_t
+ *   0 when the check passed, otherwise 1.
+ */
+static size_t check_refused_text(FILE *stream, enum sha256_status expected, int expected_error, const char *name) {
+  char hex[SHA256_HEX_SIZE] = "untouched";
+  int system_error = -1;
+  enum sha256_status status = sha256_hash_stream_hex(stream, hex, &system_error);
+  int difference = strcmp(hex, "untouched");
+  return unit_test_report("sha256_hash_stream_hex()", name, status == expected && system_error == expected_error && difference == 0);
+}
+
+/**
+ * Check that sha256_hash_stream_hex() refuses a folder.
+ *
+ * @return size_t
+ *   0 when the check passed, otherwise 1.
+ */
+static size_t check_refused_folder(void) {
+  FILE *stream = fopen(".", "rb");
+  if (stream == NULL) {
+    return unit_test_report("sha256_hash_stream_hex()", "a folder can be opened", false);
+  }
+  size_t failures = check_refused_text(stream, SHA256_READ_FAILED, EISDIR, "it refuses a folder, and writes nothing");
+  (void)fclose(stream); // It was only read.
+  return failures;
+}
+
+/**
+ * Check a call without a place for the text: the stream stays where it is.
+ *
+ * @return size_t
+ *   The number of failed checks.
+ */
+static size_t check_missing_place_for_text(void) {
+  FILE *stream = open_file_with("abc", 3, 1);
+  if (stream == NULL) {
+    return unit_test_report("no place for the text", "the test's own file", false);
+  }
+  int system_error = -1;
+  enum sha256_status status = sha256_hash_stream_hex(stream, NULL, &system_error);
+  long place = ftell(stream);
+  (void)fclose(stream); // It was only read since fseek().
+  return unit_test_report("no place for the text", "it is refused, and nothing is read", status == SHA256_BAD_ARGUMENT && system_error == 0 && place == 1);
+}
+
+/**
+ * Check a read that fails for a caller that has no use for the system's number.
+ *
+ * @return size_t
+ *   0 when the check passed, otherwise 1.
+ */
+static size_t check_unused_number(void) {
+  static const char name[] = "a folder, and no place for the system's number";
+  FILE *stream = fopen(".", "rb");
+  if (stream == NULL) {
+    return unit_test_report(name, "it can be opened", false);
+  }
+  uint8_t digest[SHA256_DIGEST_SIZE];
+  enum sha256_status status = sha256_hash_stream(stream, digest, NULL);
+  (void)fclose(stream); // Nothing was written into it.
+  return unit_test_report(name, "it is refused", status == SHA256_READ_FAILED);
 }
 
 /** {@inheritdoc} */
-int run_stream_unit_tests(void) {
-  int failures = check_texts();
+size_t run_stream_unit_tests(void) {
+  size_t failures = check_texts();
+  failures += check_texts_in_one_call();
   failures += check_lengths();
   failures += check_failure_in_the_middle();
-  failures += check_refusal(NULL, EINVAL, "no stream");
+  failures += check_refusal(NULL, SHA256_BAD_ARGUMENT, 0, "no stream");
   failures += check_refused_file(".", "rb", EISDIR, "a folder");
   failures += check_refused_file("/dev/null", "wb", EBADF, "a stream that is only open to write");
   failures += check_earlier_failure();
   failures += check_missing_place();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  failures += check_unused_number();
+  failures += check_refused_text(NULL, SHA256_BAD_ARGUMENT, 0, "it refuses to work without a stream");
+  failures += check_refused_folder();
+  failures += check_missing_place_for_text();
+  return failures;
 }

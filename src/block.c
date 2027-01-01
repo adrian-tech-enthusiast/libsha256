@@ -321,13 +321,13 @@ static void run_round(struct working_variables *variables, uint32_t round_consta
 /**
  * Start the working variables with the hash value (6.2.2, step 2).
  *
- * @param const uint32_t hash_value[HASH_WORDS]
+ * @param const uint32_t hash_value[SHA256_WORD_COUNT]
  *   The hash value of the blocks before.
  *
  * @return struct working_variables
  *   The variables for the first round.
  */
-static struct working_variables start_variables(const uint32_t hash_value[HASH_WORDS]) {
+static struct working_variables start_variables(const uint32_t hash_value[SHA256_WORD_COUNT]) {
   struct working_variables variables = {
     .a = hash_value[0],
     .b = hash_value[1],
@@ -344,12 +344,12 @@ static struct working_variables start_variables(const uint32_t hash_value[HASH_W
 /**
  * Add the working variables to the hash value, after the last round (6.2.2, step 4).
  *
- * @param uint32_t hash_value[HASH_WORDS]
+ * @param uint32_t hash_value[SHA256_WORD_COUNT]
  *   The hash value of the blocks before. It becomes the one with this block.
  * @param const struct working_variables *variables
  *   The variables after the last round.
  */
-static void add_variables(uint32_t hash_value[HASH_WORDS], const struct working_variables *variables) {
+static void add_variables(uint32_t hash_value[SHA256_WORD_COUNT], const struct working_variables *variables) {
   hash_value[0] += variables->a;
   hash_value[1] += variables->b;
   hash_value[2] += variables->c;
@@ -361,7 +361,7 @@ static void add_variables(uint32_t hash_value[HASH_WORDS], const struct working_
 }
 
 /** {@inheritdoc} */
-void sha256_internal_process_block(uint32_t hash_value[HASH_WORDS], const uint8_t block[SHA256_BLOCK_SIZE]) {
+void sha256_internal_process_block(uint32_t hash_value[SHA256_WORD_COUNT], const uint8_t block[SHA256_BLOCK_SIZE]) {
   uint32_t schedule[ROUND_COUNT];
   fill_message_schedule(block, schedule);
   struct working_variables variables = start_variables(hash_value);

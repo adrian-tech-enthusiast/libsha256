@@ -25,24 +25,30 @@
 #include "hashing.h"
 
 /** {@inheritdoc} */
-struct sha256* create_hasher_behind(uint64_t length) {
-  struct sha256 *hasher = sha256_create();
-  if (hasher != NULL) {
-    hasher->total_length = length;
-  }
+struct sha256 start_hasher_behind(uint64_t length) {
+  struct sha256 hasher = sha256_start();
+  sha256_internal_begin_message(&hasher);
+  hasher.total_length = length;
   return hasher;
 }
 
 /** {@inheritdoc} */
-int hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]) {
-  int status = 0;
+enum sha256_status hash_at_once(struct sha256 *hasher, const void *message, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+  enum sha256_status status = sha256_update(hasher, message, length);
+  return (status == SHA256_OK) ? sha256_final(hasher, digest_out) : status;
+}
+
+/** {@inheritdoc} */
+enum sha256_status hash_in_pieces(struct sha256 *hasher, const uint8_t *message, size_t length, size_t piece_size, char hex_out[SHA256_HEX_SIZE]) {
   for (size_t place = 0; place < length; place += piece_size) {
     size_t left_count = length - place;
     size_t size = num_smaller_size(left_count, piece_size);
-    status += sha256_update(hasher, message + place, size);
+    enum sha256_status status = sha256_update(hasher, message + place, size);
+    if (status != SHA256_OK) {
+      return status;
+    }
   }
   uint8_t digest[SHA256_DIGEST_SIZE] = {0};
-  status += sha256_final(hasher, digest);
-  status += sha256_to_hex(digest, hex_out);
-  return status;
+  enum sha256_status final_status = sha256_final(hasher, digest);
+  return (final_status == SHA256_OK) ? sha256_to_hex(digest, hex_out) : final_status;
 }
