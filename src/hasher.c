@@ -97,29 +97,22 @@ static enum sha256_status check_piece(const struct sha256 *hasher, const void *d
 }
 
 /**
- * Add bytes to the block that is being filled, as many as it has room for, and process it
- * when it is full.
+ * Add bytes to the block that is being filled, and process it when it is full.
  *
  * @param struct sha256 *hasher
  *   The hasher.
  * @param const uint8_t *data
  *   The bytes.
- * @param size_t length
- *   Their number.
- *
- * @return size_t
- *   How many bytes it took.
+ * @param size_t count
+ *   Their number, at most as many as the block has room for.
  */
-static size_t add_to_block(struct sha256 *hasher, const uint8_t *data, size_t length) {
-  size_t room = SHA256_BLOCK_SIZE - hasher->block_length;
-  size_t taken = num_smaller_size(room, length);
-  memcpy(&hasher->block[hasher->block_length], data, taken);
-  hasher->block_length += taken;
+static void fill_block(struct sha256 *hasher, const uint8_t *data, size_t count) {
+  memcpy(&hasher->block[hasher->block_length], data, count);
+  hasher->block_length += count;
   if (hasher->block_length == SHA256_BLOCK_SIZE) {
     sha256_internal_process_block(hasher->hash_value, hasher->block);
     hasher->block_length = 0;
   }
-  return taken;
 }
 
 /**
@@ -136,7 +129,9 @@ static size_t add_to_block(struct sha256 *hasher, const uint8_t *data, size_t le
 static void take_bytes(struct sha256 *hasher, const uint8_t *data, size_t length) {
   size_t taken = 0;
   if (hasher->block_length > 0) {
-    taken = add_to_block(hasher, data, length);
+    size_t room = SHA256_BLOCK_SIZE - hasher->block_length;
+    taken = num_smaller_size(room, length);
+    fill_block(hasher, data, taken);
   }
 
   // Whole blocks don't have to be copied.
@@ -147,7 +142,7 @@ static void take_bytes(struct sha256 *hasher, const uint8_t *data, size_t length
 
   // Less than a block is left. When it is something, the hasher's block is empty and has
   // room for all of it.
-  (void)add_to_block(hasher, &data[taken], length - taken);
+  fill_block(hasher, &data[taken], length - taken);
 }
 
 /** {@inheritdoc} */
@@ -263,9 +258,12 @@ enum sha256_status sha256_final(struct sha256 *hasher, uint8_t digest_out[SHA256
 
 /** {@inheritdoc} */
 enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_out[SHA256_DIGEST_SIZE]) {
+  if (digest_out == NULL) {
+    return SHA256_BAD_ARGUMENT;
+  }
   struct sha256 hasher = sha256_start();
-  (void)sha256_update(&hasher, data, length); // sha256_final() has the same answer.
-  return sha256_final(&hasher, digest_out);
+  enum sha256_status status = sha256_update(&hasher, data, length);
+  return (status == SHA256_OK) ? sha256_final(&hasher, digest_out) : status;
 }
 
 /** {@inheritdoc} */
