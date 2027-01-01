@@ -53,7 +53,7 @@ Only the build needs this one, which is only a header. `.github/build.sh` fetche
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.11.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.11.0) or later | rotates the bits of a word, and gives the smaller of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | rotates the bits of a word, and gives the smaller of two sizes |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.

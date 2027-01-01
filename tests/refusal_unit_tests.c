@@ -294,7 +294,10 @@ static size_t check_refused_messages(void) {
   failures += check_refused_message(abc, (size_t)LONGEST_LENGTH + 1, SHA256_TOO_LARGE, "it refuses a message of one byte too many, and writes nothing");
   failures += check_refused_message(abc, SIZE_MAX, SHA256_TOO_LARGE, "it refuses the largest length, and writes nothing");
   enum sha256_status status = sha256_hash(abc, sizeof(abc), NULL);
-  return failures + unit_test_report("sha256_hash()", "it refuses to work without a place for the digest", status == SHA256_BAD_ARGUMENT);
+
+  // The missing place is named first, also when the message is too long.
+  enum sha256_status long_status = sha256_hash(abc, SIZE_MAX, NULL);
+  return failures + unit_test_report("sha256_hash()", "it refuses to work without a place for the digest", status == SHA256_BAD_ARGUMENT && long_status == SHA256_BAD_ARGUMENT);
 }
 
 /**
