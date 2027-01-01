@@ -17,6 +17,10 @@ The digest of a message is the same as before.
 | The library needed `liballocator` | It needs no other library: leave out `-lallocator` when the program doesn't use it itself |
 | `sha256.h` was the only header | It includes `sha256_status_codes.h`, which has to be installed too |
 
+The file of the library has its main version in its name now: `libsha256.so.4`, with
+`libsha256.so` as a link to it. The README has both commands. A program that is linked again looks
+for `libsha256.so.4` then, and never starts with another main version.
+
 ## From version 2 to version 3
 
 The digest of a message is the same as before.

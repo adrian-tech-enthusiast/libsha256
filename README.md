@@ -68,7 +68,8 @@ install version 3.5.0:
 
    ```bash
    VERSION=v3.5.0
-   sudo curl -fL https://github.com/adrian-tech-enthusiast/libsha256/releases/download/$VERSION/libsha256.so -o /usr/local/lib/libsha256.so
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libsha256/releases/download/$VERSION/libsha256.so.3 -o /usr/local/lib/libsha256.so.3
+   sudo ln -sf libsha256.so.3 /usr/local/lib/libsha256.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libsha256/$VERSION/include/sha256.h -o /usr/local/include/sha256.h
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libsha256/$VERSION/include/sha256_status_codes.h -o /usr/local/include/sha256_status_codes.h
    ```
