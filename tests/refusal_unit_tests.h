@@ -21,12 +21,14 @@
 #ifndef REFUSAL_UNIT_TESTS_H
 #define REFUSAL_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of what the library refuses, and of what comes after it.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_refusal_unit_tests(void);
+size_t run_refusal_unit_tests(void);
 
 #endif // REFUSAL_UNIT_TESTS_H

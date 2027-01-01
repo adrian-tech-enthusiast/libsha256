@@ -21,12 +21,14 @@
 #ifndef HEX_UNIT_TESTS_H
 #define HEX_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of sha256_to_hex() and sha256_read_hex().
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_hex_unit_tests(void);
+size_t run_hex_unit_tests(void);
 
 #endif // HEX_UNIT_TESTS_H

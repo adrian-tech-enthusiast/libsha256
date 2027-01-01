@@ -34,12 +34,12 @@
  */
 int main(void) {
   static const struct unit_test_group groups[] = {
-    {"the digests", run_digest_unit_tests},
-    {"the digest of a stream", run_stream_unit_tests},
-    {"the text of a digest", run_hex_unit_tests},
-    {"the refusals", run_refusal_unit_tests},
-    {"the sentences for the statuses", run_status_unit_tests},
+    {"the digests", run_digest_unit_tests, NULL},
+    {"the digest of a stream", run_stream_unit_tests, NULL},
+    {"the text of a digest", run_hex_unit_tests, NULL},
+    {"the refusals", run_refusal_unit_tests, NULL},
+    {"the sentences for the statuses", run_status_unit_tests, NULL},
   };
   size_t group_count = sizeof(groups) / sizeof(groups[0]);
-  return unit_test_run_groups(groups, group_count, NULL, NULL);
+  return unit_test_run_groups(groups, group_count);
 }
