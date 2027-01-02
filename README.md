@@ -55,7 +55,7 @@ Only the build needs this one, which is only a header. `.github/build.sh` fetche
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | rotates the bits of a word, and gives the smaller of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.1) or later | rotates the bits of a word, and gives the smaller of two sizes |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.
@@ -64,12 +64,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libsha256/releases). These commands
-install version 4.0.1:
+install version 4.0.2:
 
 1. Download the library and its two headers:
 
    ```bash
-   VERSION=v4.0.1
+   VERSION=v4.0.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libsha256/releases/download/$VERSION/libsha256.so.4 -o /usr/local/lib/libsha256.so.4
    sudo ln -sf libsha256.so.4 /usr/local/lib/libsha256.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libsha256/$VERSION/include/sha256.h -o /usr/local/include/sha256.h
