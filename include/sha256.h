@@ -25,6 +25,9 @@
  * For data that comes in pieces, such as a download, there is a hasher at the end of this file:
  * sha256_start(), sha256_update() for each piece, and sha256_final_hex().
  *
+ * The library keeps nothing between two calls, so several threads can use it at the same time, each
+ * with a hasher of its own.
+ *
  * @see https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
  *   FIPS 180-4, Secure Hash Standard (SHS), NIST, 2015.
  */
@@ -52,7 +55,7 @@
  * them.
  *
  * @param const void *data
- *   The bytes of the message. NULL is allowed when the length is 0.
+ *   The bytes of the message. It may be NULL when the length is 0.
  * @param size_t length
  *   How many there are.
  * @param char hex_out[SHA256_HEX_SIZE]
@@ -67,7 +70,7 @@ enum sha256_status sha256_hash_hex(const void *data, size_t length, char hex_out
  * Give the digest of a message in memory as its 32 bytes.
  *
  * @param const void *data
- *   The bytes of the message. NULL is allowed when the length is 0.
+ *   The bytes of the message. It may be NULL when the length is 0.
  * @param size_t length
  *   How many there are.
  * @param uint8_t digest_out[SHA256_DIGEST_SIZE]
@@ -92,9 +95,9 @@ enum sha256_status sha256_hash(const void *data, size_t length, uint8_t digest_o
  * @param char hex_out[SHA256_HEX_SIZE]
  *   Receives the 64 digits and their zero byte.
  * @param int *system_error_out
- *   Receives the system's number for the reason, for strerror(): that of the read that failed,
- *   such as EISDIR for a folder, and EIO when an earlier one had failed. It is 0 after every
- *   answer but SHA256_READ_FAILED. NULL when the caller has no use for it.
+ *   Receives the system's number for the reason, for strerror(): that of the read that failed, such
+ *   as EISDIR for a folder, and EIO when an earlier one had failed. It is 0 after every answer but
+ *   SHA256_READ_FAILED. It may be NULL.
  *
  * @return enum sha256_status
  *   SHA256_OK, SHA256_BAD_ARGUMENT, SHA256_TOO_LARGE or SHA256_READ_FAILED. After
@@ -249,7 +252,7 @@ struct sha256 sha256_start(void);
  * @param struct sha256 *hasher
  *   The hasher.
  * @param const void *data
- *   The bytes. NULL is allowed when the length is 0.
+ *   The bytes. It may be NULL when the length is 0.
  * @param size_t length
  *   How many there are. All pieces together have at most 2^61 - 1.
  *

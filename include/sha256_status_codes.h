@@ -48,7 +48,7 @@ enum sha256_status {
   SHA256_WRONG_FORM = 3,
 
   /**
-   * The stream could not be read to its end. The system has a number for the reason.
+   * The stream couldn't be read to its end. The system has a number for the reason.
    */
   SHA256_READ_FAILED = 4,
 };
