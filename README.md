@@ -31,6 +31,8 @@ together one by one, so the result is the same on every machine.
   Both refuse one that is too short, and the beginning of a longer hash.
 - **Tested with NIST's examples:** `abc` and a message of 56 bytes, and also the empty message, a
   million times `a`, and the lengths around the edges of a block.
+- **Several threads** can use it at the same time, each with a hasher of its own: the library keeps
+  nothing between two calls.
 
 ## Standards and papers
 

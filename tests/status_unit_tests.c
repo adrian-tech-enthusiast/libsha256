@@ -57,8 +57,8 @@ static const struct status_case status_cases[] = {
   {"the sentence for SHA256_OK", SHA256_OK, "It worked."},
   {"the sentence for SHA256_BAD_ARGUMENT", SHA256_BAD_ARGUMENT, "The call is wrong: something that it needs is NULL."},
   {"the sentence for SHA256_TOO_LARGE", SHA256_TOO_LARGE, "The message has more than 2^61 - 1 bytes."},
-  {"the sentence for SHA256_WRONG_FORM", SHA256_WRONG_FORM, "The text is not a digest of 64 digits in lowercase."},
-  {"the sentence for SHA256_READ_FAILED", SHA256_READ_FAILED, "The stream could not be read to its end."},
+  {"the sentence for SHA256_WRONG_FORM", SHA256_WRONG_FORM, "The text isn't a digest of 64 digits in lowercase."},
+  {"the sentence for SHA256_READ_FAILED", SHA256_READ_FAILED, "The stream couldn't be read to its end."},
   {"the sentence for the number behind them", (enum sha256_status)(SHA256_READ_FAILED + 1), "This number is no status of libsha256."},
   {"the sentence for the number before them", (enum sha256_status)-1, "This number is no status of libsha256."},
 };

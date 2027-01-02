@@ -30,9 +30,9 @@ const char* sha256_status_text(enum sha256_status status) {
     case SHA256_TOO_LARGE:
       return "The message has more than 2^61 - 1 bytes.";
     case SHA256_WRONG_FORM:
-      return "The text is not a digest of 64 digits in lowercase.";
+      return "The text isn't a digest of 64 digits in lowercase.";
     case SHA256_READ_FAILED:
-      return "The stream could not be read to its end.";
+      return "The stream couldn't be read to its end.";
     default:
       return "This number is no status of libsha256.";
   }
